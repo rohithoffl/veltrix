@@ -1,46 +1,231 @@
-from fastapi import APIRouter, Depends, HTTPException
+from datetime import timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
-from ..common import parse_uuid
+from ..common import audit, normalise_phone
+from ..config import settings
+from ..crypto import phone_hash
 from ..db import get_db
-from ..security import create_token, current_user, verify_password
+from ..security import (
+    AnyUser, User, burn_time, check_throttle, client_ip, create_token, current_platform_admin,
+    hash_secret, record_attempt, verify_secret,
+)
+from ..services.people import create_person, validate_password, validate_pin
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
+GENERIC_FAIL = "Those details don't match our records"
 
-class LoginIn(BaseModel):
-    tenant_id: str = Field(..., max_length=64)
-    email: str = Field(..., max_length=120)
+
+def _tenant_by_code(db, code: str):
+    return db.execute(
+        text("select id, code, name, active from tenants where code = :c"),
+        {"c": (code or "").strip().lower()},
+    ).mappings().first()
+
+
+def _issue(user_row, role: str) -> dict:
+    lifetime = timedelta(days=settings.member_token_days) if role == "member" else timedelta(hours=settings.staff_token_hours)
+    token = create_token(
+        kind="user", subject=user_row["id"], version=user_row["token_version"],
+        tenant_id=user_row["tenant_id"], lifetime=lifetime,
+    )
+    return {"access_token": token, "token_type": "bearer", "role": role}
+
+
+class GymCode(BaseModel):
+    gym_code: str = Field(..., min_length=3, max_length=30)
+
+
+class StaffLoginIn(GymCode):
+    email: str = Field(..., max_length=160)
     password: str = Field(..., max_length=200)
 
 
-@router.post("/login")
-def login(body: LoginIn, db=Depends(get_db)):
-    tenant_id = parse_uuid(body.tenant_id.strip())
+class MemberLoginIn(GymCode):
+    phone: str = Field(..., max_length=20)
+    pin: str = Field(..., max_length=10)
+
+
+class JoinIn(GymCode):
+    first_name: str = Field(..., min_length=1, max_length=60)
+    phone: str = Field(..., max_length=20)
+    pin: str = Field(..., max_length=10)
+    pin_again: str = Field(..., max_length=10)
+    consent: bool
+
+
+class ChangeSecretIn(BaseModel):
+    current: str = Field(..., max_length=200)
+    new: str = Field(..., max_length=200)
+
+
+@router.get("/gym/{code}")
+def gym_public(code: str, db=Depends(get_db)):
+    """Public: lets the login and join pages show the gym's name for a code."""
+    t = _tenant_by_code(db, code)
+    if t is None or not t["active"]:
+        raise HTTPException(404, "We couldn't find a gym with that code")
+    return {"code": t["code"], "name": t["name"]}
+
+
+def _login(db, request: Request, tenant, *, where: str, params: dict, secret: str, throttle_id: str, role_filter: str):
+    ip = client_ip(request)
+    key = f"{tenant['id'] if tenant else 'none'}|{throttle_id}"
+    check_throttle(db, key, ip)
+    user = None
+    if tenant is not None and tenant["active"]:
+        user = db.execute(
+            text(f"""
+                select id, tenant_id, role, secret_hash, token_version, active
+                from users where tenant_id = :t and {where} and {role_filter}
+            """),
+            {"t": tenant["id"], **params},
+        ).mappings().first()
+    if user is None or not user["active"]:
+        burn_time(secret)
+        record_attempt(db, key, ip, False)
+        raise HTTPException(401, GENERIC_FAIL)
+    if not verify_secret(secret, user["secret_hash"]):
+        record_attempt(db, key, ip, False)
+        raise HTTPException(401, GENERIC_FAIL)
+    record_attempt(db, key, ip, True)
+    db.execute(text("update users set last_login_at = now() where id = :u"), {"u": user["id"]})
+    db.commit()
+    return _issue(user, user["role"])
+
+
+@router.post("/staff/login")
+def staff_login(body: StaffLoginIn, request: Request, db=Depends(get_db)):
+    tenant = _tenant_by_code(db, body.gym_code)
+    email = body.email.strip().lower()
+    return _login(
+        db, request, tenant, where="email = :e", params={"e": email}, secret=body.password,
+        throttle_id=f"email:{email}", role_filter="role in ('admin', 'trainer')",
+    )
+
+
+@router.post("/member/login")
+def member_login(body: MemberLoginIn, request: Request, db=Depends(get_db)):
+    tenant = _tenant_by_code(db, body.gym_code)
+    phone = normalise_phone(body.phone)
+    ph = phone_hash(str(tenant["id"]), phone) if tenant else ""
+    return _login(
+        db, request, tenant, where="phone_hash = :p", params={"p": ph}, secret=body.pin,
+        throttle_id=f"phone:{ph[:24]}", role_filter="role = 'member'",
+    )
+
+
+@router.post("/join", status_code=201)
+def join(body: JoinIn, request: Request, db=Depends(get_db)):
+    """A member creates their own account from the gym's join link."""
+    tenant = _tenant_by_code(db, body.gym_code)
+    if tenant is None or not tenant["active"]:
+        raise HTTPException(404, "We couldn't find a gym with that code")
+    if not body.consent:
+        raise HTTPException(422, "Please agree to your details being stored to continue")
+    if body.pin != body.pin_again:
+        raise HTTPException(422, "The two PINs don't match")
+    validate_pin(body.pin)
+    phone = normalise_phone(body.phone)
+
+    ip = client_ip(request)
+    recent = db.execute(
+        text("select count(*) from login_attempts where key = :k and created_at > now() - interval '1 hour'"),
+        {"k": f"join|{ip}"},
+    ).scalar()
+    if recent >= 10:
+        raise HTTPException(429, "Too many sign-ups from this network. Please try again later.")
+
+    person = create_person(
+        db, str(tenant["id"]), role="member", full_name=body.first_name, phone10=phone, secret=body.pin, consent=True,
+    )
+    db.execute(text("insert into login_attempts (key, ip, success) values (:k, :ip, true)"), {"k": f"join|{ip}", "ip": ip})
+    audit(db, tenant["id"], person["id"], "member.joined", person["member_code"])
+    db.commit()
     user = db.execute(
-        text("""
-            select id, tenant_id, email, role, password_hash
-            from users
-            where tenant_id = :t and email = lower(:e)
-        """),
-        {"t": tenant_id, "e": body.email.strip()},
+        text("select id, tenant_id, role, token_version from users where id = :u"), {"u": person["id"]}
     ).mappings().first()
-
-    # Same message for a wrong gym, email or password, so the form does not reveal which accounts exist.
-    if user is None or not verify_password(body.password, user["password_hash"]):
-        raise HTTPException(401, "Wrong gym ID, email or password")
-
-    token = create_token(user["id"], user["tenant_id"], user["role"], user["email"])
-    return {"access_token": token, "token_type": "bearer", "role": user["role"]}
+    return _issue(user, "member")
 
 
 @router.get("/me")
-def me(user: dict = Depends(current_user), db=Depends(get_db)):
+def me(user: User = AnyUser, db=Depends(get_db)):
     row = db.execute(
-        text("select full_name, email, role from users where id = :u and tenant_id = :t"),
-        {"u": user["id"], "t": user["tenant_id"]},
+        text("""
+            select u.full_name, u.email, u.role, u.member_code, u.phone_last4, u.secret_kind,
+                   exists(select 1 from member_profiles p where p.user_id = u.id) as has_profile
+            from users u where u.id = :u
+        """),
+        {"u": user.id},
+    ).mappings().first()
+    return {
+        **dict(row),
+        "id": user.id,
+        "gym": {"name": user.tenant_name, "code": user.tenant_code, "timezone": user.timezone},
+        "payments_enabled": settings.payments_enabled,
+    }
+
+
+@router.post("/change-secret")
+def change_secret(body: ChangeSecretIn, user: User = AnyUser, db=Depends(get_db)):
+    row = db.execute(
+        text("select secret_hash, secret_kind from users where id = :u"), {"u": user.id}
+    ).mappings().first()
+    if not verify_secret(body.current, row["secret_hash"]):
+        raise HTTPException(400, "Your current " + ("PIN" if row["secret_kind"] == "pin" else "password") + " is not right")
+    if row["secret_kind"] == "pin":
+        validate_pin(body.new)
+    else:
+        validate_password(body.new)
+    updated = db.execute(
+        text("""
+            update users set secret_hash = :h, token_version = token_version + 1
+            where id = :u returning id, tenant_id, role, token_version
+        """),
+        {"h": hash_secret(body.new), "u": user.id},
+    ).mappings().first()
+    audit(db, user.tenant_id, user.id, "account.secret_changed", user.id)
+    db.commit()
+    # Other devices are signed out; this one gets a fresh token.
+    return _issue(updated, updated["role"])
+
+
+@router.post("/sign-out-everywhere")
+def sign_out_everywhere(user: User = AnyUser, db=Depends(get_db)):
+    db.execute(text("update users set token_version = token_version + 1 where id = :u"), {"u": user.id})
+    db.commit()
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- platform (Veltrix staff)
+
+class PlatformLoginIn(BaseModel):
+    email: str = Field(..., max_length=160)
+    password: str = Field(..., max_length=200)
+
+
+@router.post("/platform/login")
+def platform_login(body: PlatformLoginIn, request: Request, db=Depends(get_db)):
+    ip = client_ip(request)
+    email = body.email.strip().lower()
+    key = f"platform|{email}"
+    check_throttle(db, key, ip)
+    row = db.execute(
+        text("select id, password_hash, token_version from platform_admins where email = :e"), {"e": email}
     ).mappings().first()
     if row is None:
-        raise HTTPException(401, "This account no longer exists")
-    return dict(row)
+        burn_time(body.password)
+    if row is None or not verify_secret(body.password, row["password_hash"]):
+        record_attempt(db, key, ip, False)
+        raise HTTPException(401, GENERIC_FAIL)
+    record_attempt(db, key, ip, True)
+    token = create_token(kind="platform", subject=row["id"], version=row["token_version"], lifetime=timedelta(hours=8))
+    return {"access_token": token, "token_type": "bearer", "role": "platform"}
+
+
+@router.get("/platform/me")
+def platform_me(admin=Depends(current_platform_admin)):
+    return {"id": admin.id, "email": admin.email, "full_name": admin.full_name, "role": "platform"}

@@ -1,5 +1,10 @@
+"""All configuration comes from environment variables, validated once at startup."""
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
+
+class ConfigError(RuntimeError):
+    pass
 
 
 def _normalise_db_url(url: str) -> str:
@@ -10,39 +15,86 @@ def _normalise_db_url(url: str) -> str:
     return url
 
 
+def _bool(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
 @dataclass(frozen=True)
 class Settings:
+    env: str
     database_url: str
     secret_key: str
-    token_hours: int
+    data_secret: str
     frontend_origins: list[str]
-    gym_timezone: str
+    staff_token_hours: int
+    member_token_days: int
     razorpay_key_id: str
     razorpay_key_secret: str
     razorpay_webhook_secret: str
+    plan_engine: str
+    log_json: bool
+    public_app_url: str
 
-    # Membership
-    membership_days: int = 30
+    # Attendance and streak rules
+    ping_cap_seconds: int = 120
+    streak_min_app_seconds: int = 15 * 60
+    streak_min_workouts: int = 4
+    streak_min_workout_minutes: int = 5
+    streak_min_cardio_minutes: int = 30
 
-    # Attendance / streak rules
-    ping_cap_seconds: int = 120            # a single heartbeat can credit at most this much app time
-    streak_min_app_seconds: int = 15 * 60  # must use the app inside the geofence for 15 minutes
-    streak_min_workouts: int = 4           # ...and either log 4 workouts...
-    streak_min_cardio_minutes: int = 30    # ...or 30 minutes of cardio/HIIT
+    # Login throttling
+    login_max_failures: int = 5
+    login_ip_max_failures: int = 30
+    login_window_minutes: int = 15
+
+    plan_refresh_days: int = 14
+    extra: dict = field(default_factory=dict)
+
+    @property
+    def is_production(self) -> bool:
+        return self.env == "production"
+
+    @property
+    def payments_enabled(self) -> bool:
+        return bool(self.razorpay_key_id and self.razorpay_key_secret)
 
 
 def load_settings() -> Settings:
+    env = os.getenv("APP_ENV", "development").strip().lower()
+    db = os.getenv("DATABASE_URL")
+    if not db:
+        raise ConfigError("DATABASE_URL is not set")
+
+    secret = os.getenv("SECRET_KEY", "")
+    data_secret = os.getenv("DATA_SECRET", "")
+    if env == "production":
+        if len(secret) < 32:
+            raise ConfigError("SECRET_KEY must be at least 32 characters in production")
+        if len(data_secret) < 32:
+            raise ConfigError("DATA_SECRET must be at least 32 characters in production")
+    else:
+        secret = secret or "dev-only-secret-key-change-me-0123456789"
+        data_secret = data_secret or "dev-only-data-secret-change-me-0123456789"
+
+    origins = [o.strip().rstrip("/") for o in os.getenv("FRONTEND_ORIGINS", "http://localhost:5173").split(",") if o.strip()]
+
     return Settings(
-        database_url=_normalise_db_url(os.environ["DATABASE_URL"]),
-        secret_key=os.environ["SECRET_KEY"],
-        token_hours=int(os.getenv("TOKEN_HOURS", "12")),
-        frontend_origins=[
-            o.strip() for o in os.getenv("FRONTEND_ORIGINS", "http://localhost:5173").split(",") if o.strip()
-        ],
-        gym_timezone=os.getenv("GYM_TIMEZONE", "Asia/Kolkata"),
+        env=env,
+        database_url=_normalise_db_url(db),
+        secret_key=secret,
+        data_secret=data_secret,
+        frontend_origins=origins,
+        staff_token_hours=int(os.getenv("STAFF_TOKEN_HOURS", "12")),
+        member_token_days=int(os.getenv("MEMBER_TOKEN_DAYS", "30")),
         razorpay_key_id=os.getenv("RAZORPAY_KEY_ID", ""),
         razorpay_key_secret=os.getenv("RAZORPAY_KEY_SECRET", ""),
         razorpay_webhook_secret=os.getenv("RAZORPAY_WEBHOOK_SECRET", ""),
+        plan_engine=os.getenv("PLAN_ENGINE", "rules").strip().lower(),
+        log_json=_bool("LOG_JSON", env == "production"),
+        public_app_url=os.getenv("PUBLIC_APP_URL", origins[0] if origins else "").rstrip("/"),
     )
 
 
