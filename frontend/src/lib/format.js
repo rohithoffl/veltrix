@@ -30,6 +30,18 @@ export function ago(d) {
   const days = Math.floor(s / 86400);
   return days === 1 ? 'yesterday' : `${days} days ago`;
 }
+/** For calendar dates (YYYY-MM-DD): today, yesterday, or N days ago. */
+export function daysAgo(d) {
+  if (!d) return 'never';
+  const then = new Date(`${String(d).slice(0, 10)}T00:00:00`);
+  const now = new Date();
+  now.setHours(0, 0, 0, 0);
+  const n = Math.round((now - then) / 86400000);
+  if (n <= 0) return 'today';
+  if (n === 1) return 'yesterday';
+  return `${n} days ago`;
+}
+
 export function initials(name = '') {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
 }

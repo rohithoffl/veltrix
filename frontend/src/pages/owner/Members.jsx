@@ -4,7 +4,7 @@ import { Icon } from '../../components/Icon';
 import { PlanFields, emptyPayment, toPaymentBody } from '../../components/PaymentForm';
 import { Empty, ErrorNote, Modal, PageHead, Person, Skeleton, Tabs, useToast } from '../../components/ui';
 import { api } from '../../lib/api';
-import { ago, date } from '../../lib/format';
+import { daysAgo, date } from '../../lib/format';
 import { useApi } from '../../lib/useApi';
 
 const STATUS = {
@@ -36,7 +36,9 @@ export default function Members() {
     const t = setTimeout(() => setDebounced(q), 250);
     return () => clearTimeout(t);
   }, [q]);
-  useEffect(() => setPage(1), [debounced, tab]);
+  useEffect(() => {
+    setPage(1);
+  }, [debounced, tab]);
 
   const setTab = (t) => setParams(t === 'all' ? {} : { tab: t });
   const list = useApi(tab === 'renewals' ? null : `/members?status=${tab}&q=${encodeURIComponent(debounced)}&page=${page}&page_size=25`);
@@ -91,7 +93,7 @@ function MemberTable({ list }) {
                 <td><Person name={m.full_name} sub={`${m.member_code}, ${m.phone}`} /></td>
                 <td><span className={`badge ${tone}`}>{label}</span></td>
                 <td className="nowrap">{m.ends_on ? date(m.ends_on) : '—'}</td>
-                <td className="nowrap muted">{m.last_visit ? ago(m.last_visit) : 'Not yet'}</td>
+                <td className="nowrap muted">{m.last_visit ? daysAgo(m.last_visit) : 'Not yet'}</td>
                 <td className="muted">{m.coach_name || '—'}</td>
               </tr>
             );
@@ -117,7 +119,7 @@ function Renewals() {
           {rows.map((r) => (
             <div className="list-row" key={r.id}>
               <span className="grow">
-                <Person name={r.full_name} sub={r.days_left >= 0 ? `${r.member_code}, ends ${r.days_left === 0 ? 'today' : `in ${r.days_left} day${r.days_left === 1 ? '' : 's'}`}` : `${r.member_code}, ended ${date(r.ends_on)}, last visit ${r.last_visit ? ago(r.last_visit) : 'never'}`} />
+                <Person name={r.full_name} sub={r.days_left >= 0 ? `${r.member_code}, ends ${r.days_left === 0 ? 'today' : `in ${r.days_left} day${r.days_left === 1 ? '' : 's'}`}` : `${r.member_code}, ended ${date(r.ends_on)}, last visit ${r.last_visit ? daysAgo(r.last_visit) : 'never'}`} />
               </span>
               {r.whatsapp_url ? (
                 <a className="btn secondary small" href={r.whatsapp_url} target="_blank" rel="noreferrer"><Icon name="whatsapp" size={16} className="" />WhatsApp</a>

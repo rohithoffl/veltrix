@@ -68,7 +68,8 @@ def create_person(
                     insert into users (tenant_id, role, member_code, full_name, email, phone_hash, phone_enc,
                                        phone_last4, secret_hash, secret_kind, consent_at, joined_on)
                     values (:t, :r, :mc, :n, :e, :ph, :pe, :p4, :sh, :sk,
-                            case when :c then now() else null end, coalesce(:j, current_date))
+                            case when :c then now() else null end,
+                            coalesce(:j, (select (now() at time zone timezone)::date from tenants where id = :t)))
                     returning id, member_code
                 """),
                 {

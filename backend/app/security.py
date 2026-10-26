@@ -152,9 +152,11 @@ def current_platform_admin(
 # ---------------------------------------------------------------- login throttling
 
 def client_ip(request: Request) -> str:
+    # Render's proxy appends the real client address to X-Forwarded-For. Anything before it was sent by
+    # the client and can be forged, so only the last entry is trusted.
     fwd = request.headers.get("x-forwarded-for", "")
     if fwd:
-        return fwd.split(",")[0].strip()[:64]
+        return fwd.split(",")[-1].strip()[:64]
     return (request.client.host if request.client else "unknown")[:64]
 
 

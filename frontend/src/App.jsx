@@ -70,10 +70,18 @@ function Routed() {
   const needsOnboarding = role === 'member' && !me.has_profile;
   const allow = (roles, el) => (roles.includes(role) ? el : <Navigate to={home} replace />);
 
+  if (needsOnboarding) {
+    return (
+      <Routes>
+        <Route path="/welcome" element={<Onboarding />} />
+        <Route path="*" element={<Navigate to="/welcome" replace />} />
+      </Routes>
+    );
+  }
+
   return (
     <Routes>
       <Route path="/welcome" element={role === 'member' ? <Onboarding /> : <Navigate to={home} replace />} />
-      {needsOnboarding && <Route path="*" element={<Navigate to="/welcome" replace />} />}
       <Route element={<Shell />}>
         <Route path="/dashboard" element={allow(['admin'], <Dashboard />)} />
         <Route path="/members" element={allow(['admin'], <Members />)} />
@@ -94,7 +102,7 @@ function Routed() {
         <Route path="/account" element={allow(['member', 'trainer'], <Account />)} />
         <Route path="/gyms" element={allow(['platform'], <Gyms />)} />
       </Route>
-      <Route path="*" element={<Navigate to={needsOnboarding ? '/welcome' : home} replace />} />
+      <Route path="*" element={<Navigate to={home} replace />} />
     </Routes>
   );
 }

@@ -161,3 +161,21 @@ def test_online_checkout_is_off_without_keys(client, gym):
     m = gym.join()
     r = client.post("/billing/checkout", headers=auth(m["token"]), json={"plan_id": gym.plans["Monthly"]["id"]})
     assert r.status_code == 503
+
+
+def test_invoice_date_uses_gym_timezone(client, gym, db):
+    """A payment at 00:30 IST is 19:00 UTC the previous day; the invoice must carry the IST date."""
+    from datetime import datetime, timezone
+
+    m = gym.join()
+    r = client.post("/billing/payments", headers=auth(gym.owner), json={"member_id": m["id"], "plan_id": gym.plans["Monthly"]["id"], "method": "cash"})
+    pid = r.json()["payment_id"]
+    db.execute(text("delete from invoices where payment_id = :p"), {"p": pid})
+    db.execute(text("update payments set paid_at = :t where id = :p"), {"t": datetime(2026, 10, 26, 19, 0, tzinfo=timezone.utc), "p": pid})
+    db.commit()
+    from app.services.billing import issue_invoice
+
+    issue_invoice(db, gym.id, pid)
+    db.commit()
+    issued = db.execute(text("select issued_on from invoices where payment_id = :p"), {"p": pid}).scalar()
+    assert issued == date(2026, 10, 27)

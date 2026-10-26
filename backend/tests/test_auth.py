@@ -117,3 +117,20 @@ def test_gyms_cannot_see_each_other(client, gym, platform_token):
 def test_validation_errors_are_readable(client):
     r = client.post("/auth/member/login", json={"gym_code": "x"})
     assert r.status_code == 422 and isinstance(r.json()["detail"], str)
+
+
+def test_server_errors_keep_cors_headers_and_hide_details():
+    """A crash must reach the browser as a readable 500, not a misleading CORS error."""
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    @app.get("/__boom")
+    def boom():
+        raise RuntimeError("secret internal detail")
+
+    with TestClient(app, raise_server_exceptions=False) as c:
+        r = c.get("/__boom", headers={"Origin": "http://localhost:5173"})
+    assert r.status_code == 500
+    assert r.headers["access-control-allow-origin"] == "http://localhost:5173"
+    assert "secret" not in r.text and "Reference:" in r.json()["detail"]

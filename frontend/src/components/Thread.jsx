@@ -7,7 +7,9 @@ export function Thread({ messages, mine, onSend, placeholder = 'Write a message'
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const end = useRef(null);
-  useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [messages.length]);
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'end' });
+  }, [messages.length]);
 
   async function send(e) {
     e.preventDefault();

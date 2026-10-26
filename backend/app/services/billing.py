@@ -8,6 +8,8 @@ import json
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
+from zoneinfo import ZoneInfo
+
 from fastapi import HTTPException
 from sqlalchemy import text
 
@@ -109,7 +111,8 @@ def issue_invoice(db, tenant_id: str, payment_id: str) -> dict:
 
     tax = tenant_tax(db, tenant_id)
     today = today_for(tax["timezone"])
-    issued = pay["paid_at"].date() if pay["paid_at"] else today
+    # The invoice date is the payment date in the gym's time zone, not the server's (UTC).
+    issued = pay["paid_at"].astimezone(ZoneInfo(tax["timezone"])).date() if pay["paid_at"] else today
     fy = financial_year(issued)
     seq = db.execute(
         text("""

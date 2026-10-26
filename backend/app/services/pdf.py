@@ -22,6 +22,16 @@ BODY = ParagraphStyle("body", parent=_ss["BodyText"], fontName="Helvetica", font
 SMALL = ParagraphStyle("small", parent=BODY, fontSize=8, textColor=MUTED, leading=10)
 RIGHT = ParagraphStyle("right", parent=BODY, alignment=TA_RIGHT)
 
+GST_STATES = {
+    "01": "Jammu and Kashmir", "02": "Himachal Pradesh", "03": "Punjab", "04": "Chandigarh", "05": "Uttarakhand",
+    "06": "Haryana", "07": "Delhi", "08": "Rajasthan", "09": "Uttar Pradesh", "10": "Bihar", "11": "Sikkim",
+    "12": "Arunachal Pradesh", "13": "Nagaland", "14": "Manipur", "15": "Mizoram", "16": "Tripura", "17": "Meghalaya",
+    "18": "Assam", "19": "West Bengal", "20": "Jharkhand", "21": "Odisha", "22": "Chhattisgarh", "23": "Madhya Pradesh",
+    "24": "Gujarat", "26": "Dadra and Nagar Haveli and Daman and Diu", "27": "Maharashtra", "29": "Karnataka", "30": "Goa",
+    "31": "Lakshadweep", "32": "Kerala", "33": "Tamil Nadu", "34": "Puducherry", "35": "Andaman and Nicobar Islands",
+    "36": "Telangana", "37": "Andhra Pradesh", "38": "Ladakh",
+}
+
 _ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
 _TENS = "_ _ twenty thirty forty fifty sixty seventy eighty ninety".split()
 
@@ -103,7 +113,8 @@ def invoice_pdf(inv: dict) -> bytes:
     head = [
         [Paragraph(f"<b>{seller['name']}</b>", H1), Paragraph("<b>TAX INVOICE</b>" if is_tax else "<b>RECEIPT</b>", ParagraphStyle("t", parent=RIGHT, fontSize=13, textColor=ACCENT))],
         [Paragraph("<br/>".join(x for x in [seller.get("address", ""), seller.get("phone", ""), f"GSTIN: {seller['gstin']}" if seller.get("gstin") else ""] if x), SMALL),
-         Paragraph(f"No. <b>{inv['number']}</b><br/>Date: {inv['issued_on']:%d %b %Y}", RIGHT)],
+         Paragraph(f"No. <b>{inv['number']}</b><br/>Date: {inv['issued_on']:%d %b %Y}"
+                   + (f"<br/>Place of supply: {GST_STATES.get(seller['gstin'][:2], '')} ({seller['gstin'][:2]})" if seller.get("gstin") else ""), RIGHT)],
     ]
     t = Table(head, colWidths=[110 * mm, 64 * mm])
     t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP")]))

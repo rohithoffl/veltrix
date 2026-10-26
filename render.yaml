@@ -1,0 +1,35 @@
+# Render Blueprint: New > Blueprint > connect this repo. Fill the "sync: false" values when prompted.
+services:
+  - type: web
+    name: veltrix-api
+    runtime: python
+    plan: free            # change to "starter" after the client pays: no sleeping, faster cold starts
+    region: singapore     # closest Render region to India
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false       # Supabase > Connect > Transaction pooler (port 6543)
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATA_SECRET
+        generateValue: true   # NEVER change or lose this: it unlocks members' phone numbers. Copy it to a password manager.
+      - key: FRONTEND_ORIGINS
+        sync: false       # e.g. https://veltrix.vercel.app
+      - key: PUBLIC_APP_URL
+        sync: false       # same as the frontend URL; used in join links
+      - key: PLAN_ENGINE
+        value: rules
+      - key: RAZORPAY_KEY_ID
+        sync: false       # leave empty until online payments are switched on
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false

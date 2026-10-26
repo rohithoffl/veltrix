@@ -1,6 +1,7 @@
 """Member side of coaching: questionnaire, my plan, weekly check-ins, messages."""
 from datetime import date, timedelta
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
@@ -125,7 +126,8 @@ def my_plan_pdf(user: User = MemberUser, db=Depends(get_db)):
     plan = _current_plan(db, user.id)
     if plan is None:
         raise HTTPException(404, "You don't have a plan yet")
-    pdf = plan_pdf(user.full_name, user.tenant_name, plan["data"], f"{plan['sent_at']:%d %b %Y}")
+    sent_local = plan["sent_at"].astimezone(ZoneInfo(user.timezone))
+    pdf = plan_pdf(user.full_name, user.tenant_name, plan["data"], f"{sent_local:%d %b %Y}")
     return Response(pdf, media_type="application/pdf",
                     headers={"Content-Disposition": f'inline; filename="my-plan-v{plan["version"]}.pdf"'})
 

@@ -1,0 +1,18 @@
+# Free-tier helper: Render's free plan sleeps after 15 idle minutes (the first visitor then waits ~50 s),
+# and Supabase's free plan pauses after a week without database activity. This pings /ready every
+# 10 minutes between 5:00 and 23:59 IST, which touches the database too.
+# Set the repository secret BACKEND_URL (e.g. https://veltrix-api.onrender.com). Remove this file once on paid plans.
+name: Keep alive
+on:
+  schedule:
+    - cron: "*/10 0-18,23 * * *"   # UTC; covers 04:30 to 00:30 IST
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping the API
+        run: |
+          if [ -z "${{ secrets.BACKEND_URL }}" ]; then echo "BACKEND_URL secret not set"; exit 0; fi
+          curl -fsS --max-time 90 --retry 2 "${{ secrets.BACKEND_URL }}/ready"

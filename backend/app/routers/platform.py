@@ -45,7 +45,7 @@ def list_gyms(admin=Platform, db=Depends(get_db)):
           (select count(*) from users u where u.tenant_id = t.id and u.role = 'member' and u.active) as members,
           (select count(distinct s.user_id) from subscriptions s
              where s.tenant_id = t.id and s.kind = 'membership' and s.status = 'active'
-               and current_date between s.starts_on and s.ends_on) as active_members,
+               and (now() at time zone t.timezone)::date between s.starts_on and s.ends_on) as active_members,
           (select count(*) from users u where u.tenant_id = t.id and u.role = 'trainer' and u.active) as trainers,
           (select coalesce(sum(p.amount_paise), 0) from payments p
              where p.tenant_id = t.id and p.status = 'paid' and p.paid_at >= date_trunc('month', now())) as revenue_month_paise,
