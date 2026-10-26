@@ -1,0 +1,145 @@
+import { useEffect, useMemo, useState } from 'react';
+import { api } from '../lib/api';
+import { date, rupees } from '../lib/format';
+import { useApi } from '../lib/useApi';
+import { Modal, Segmented, useToast } from './ui';
+
+const METHODS = [
+  { value: 'upi', label: 'UPI' },
+  { value: 'cash', label: 'Cash' },
+  { value: 'card', label: 'Card' },
+  { value: 'bank', label: 'Bank' },
+];
+
+export function PlanFields({ plans, value, onChange }) {
+  const plan = plans.find((p) => p.id === value.plan_id);
+  return (
+    <>
+      <label className="field">
+        Plan
+        <select value={value.plan_id} onChange={(e) => {
+          const p = plans.find((x) => x.id === e.target.value);
+          onChange({ ...value, plan_id: e.target.value, amount_inr: p ? String(p.price_inr) : '' });
+        }} required>
+          <option value="">Choose a plan</option>
+          {['membership', 'pt'].map((kind) => (
+            <optgroup key={kind} label={kind === 'membership' ? 'Memberships' : 'Personal training'}>
+              {plans.filter((p) => p.kind === kind).map((p) => (
+                <option key={p.id} value={p.id}>{p.name}, {p.duration_days} days, {rupees(p.price_inr)}</option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+      <div className="form-grid">
+        <label className="field">
+          Amount received (₹)
+          <input type="number" inputMode="numeric" min="0" value={value.amount_inr} onChange={(e) => onChange({ ...value, amount_inr: e.target.value })} required />
+          {plan && Number(value.amount_inr) !== plan.price_inr && value.amount_inr !== '' && (
+            <span className="hint">Discount of {rupees(plan.price_inr - Number(value.amount_inr))} on the list price</span>
+          )}
+        </label>
+        <label className="field">
+          Starts on <span className="hint">Leave empty to continue after the current plan</span>
+          <input type="date" value={value.starts_on} onChange={(e) => onChange({ ...value, starts_on: e.target.value })} />
+        </label>
+      </div>
+      <div className="stack-sm">
+        <span className="small" style={{ color: 'var(--text-2)', fontWeight: 500 }}>Paid by</span>
+        <Segmented label="Paid by" value={value.method} onChange={(m) => onChange({ ...value, method: m })} options={METHODS} />
+      </div>
+      {value.method !== 'cash' && (
+        <label className="field">
+          Reference <span className="hint">UPI transaction ID or card slip number (optional)</span>
+          <input value={value.reference} onChange={(e) => onChange({ ...value, reference: e.target.value })} maxLength={120} />
+        </label>
+      )}
+    </>
+  );
+}
+
+export const emptyPayment = { plan_id: '', amount_inr: '', starts_on: '', method: 'upi', reference: '' };
+
+export function toPaymentBody(v) {
+  return {
+    plan_id: v.plan_id,
+    method: v.method,
+    amount_inr: v.amount_inr === '' ? null : Number(v.amount_inr),
+    reference: v.reference,
+    starts_on: v.starts_on || null,
+  };
+}
+
+/** Records a front-desk payment for one member. Pass `member` to fix it, or let the owner search. */
+export function RecordPaymentModal({ member, onClose, onDone }) {
+  const toast = useToast();
+  const plans = useApi('/gym/plans');
+  const [who, setWho] = useState(member || null);
+  const [q, setQ] = useState('');
+  const [results, setResults] = useState([]);
+  const [v, setV] = useState(emptyPayment);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (who || q.trim().length < 2) {
+      setResults([]);
+      return undefined;
+    }
+    const t = setTimeout(() => {
+      api.get(`/members?q=${encodeURIComponent(q.trim())}&page_size=8`).then((r) => setResults(r.items)).catch(() => {});
+    }, 250);
+    return () => clearTimeout(t);
+  }, [q, who]);
+
+  async function submit(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const res = await api.post('/billing/payments', { member_id: who.id, ...toPaymentBody(v) });
+      toast(`Payment recorded. ${who.full_name} is covered until ${date(res.subscription.ends_on)}. Invoice ${res.invoice.number}.`);
+      onDone?.(res);
+      onClose();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const planList = useMemo(() => plans.data || [], [plans.data]);
+  return (
+    <Modal title="Record a payment" subtitle="For cash, UPI, card or bank payments taken at the desk. An invoice is created automatically." narrow onClose={onClose}>
+      <form className="stack" onSubmit={submit}>
+        {who ? (
+          <div className="row-between panel" style={{ padding: '12px 14px', borderRadius: 14 }}>
+            <span><strong>{who.full_name}</strong> <span className="muted small">{who.member_code}</span></span>
+            {!member && <button type="button" className="quiet small" onClick={() => setWho(null)}>Change</button>}
+          </div>
+        ) : (
+          <label className="field">
+            Member
+            <input autoFocus placeholder="Search by name, member ID or last 4 digits of phone" value={q} onChange={(e) => setQ(e.target.value)} />
+            {results.length > 0 && (
+              <div className="list panel" style={{ padding: '4px 12px', borderRadius: 14 }}>
+                {results.map((r) => (
+                  <button type="button" key={r.id} className="quiet" style={{ justifyContent: 'space-between', width: '100%', color: 'var(--text)' }} onClick={() => setWho(r)}>
+                    <span>{r.full_name}</span>
+                    <span className="muted small">{r.member_code}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </label>
+        )}
+        <PlanFields plans={planList} value={v} onChange={setV} />
+        {error && <div className="alert error">{error}</div>}
+        <div className="form-actions">
+          <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+          <button disabled={busy || !who || !v.plan_id}>{busy ? 'Saving…' : 'Record payment'}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

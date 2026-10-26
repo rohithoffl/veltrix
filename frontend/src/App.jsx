@@ -1,120 +1,116 @@
-import { useState } from 'react';
-import { BrowserRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom';
-import Login from './pages/Login';
-import Attendance from './pages/Attendance';
-import Memberships from './pages/Memberships';
-import Shop from './pages/Shop';
-import Trainer from './pages/Trainer';
-import Admin from './pages/Admin';
-import { TOKEN_KEY, decodeToken, isExpired } from './auth';
+import { Suspense, lazy } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { Shell } from './components/Shell';
+import { ErrorBoundary, PageSkeleton, ToastProvider } from './components/ui';
+import { AuthProvider, useAuth } from './lib/auth';
+import Login from './pages/auth/Login';
 
-const ICONS = {
-  attendance: <><rect x="3" y="4" width="18" height="18" rx="3" /><path d="M16 2v4M8 2v4M3 10h18" /></>,
-  memberships: <><rect x="2" y="5" width="20" height="14" rx="3" /><path d="M2 10h20" /></>,
-  shop: <><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" /><path d="M3 6h18M16 10a4 4 0 0 1-8 0" /></>,
-  trainer: <><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>,
-  admin: <><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>,
-};
+const Join = lazy(() => import('./pages/auth/Join'));
+const PlatformLogin = lazy(() => import('./pages/auth/PlatformLogin'));
+const Onboarding = lazy(() => import('./pages/member/Onboarding'));
+const Dashboard = lazy(() => import('./pages/owner/Dashboard'));
+const Members = lazy(() => import('./pages/owner/Members'));
+const MemberDetail = lazy(() => import('./pages/owner/MemberDetail'));
+const Billing = lazy(() => import('./pages/owner/Billing'));
+const Floor = lazy(() => import('./pages/owner/Floor'));
+const Store = lazy(() => import('./pages/owner/Store'));
+const Settings = lazy(() => import('./pages/owner/Settings'));
+const CoachToday = lazy(() => import('./pages/coach/Today'));
+const Clients = lazy(() => import('./pages/coach/Clients'));
+const ClientRecord = lazy(() => import('./pages/coach/ClientRecord'));
+const Shift = lazy(() => import('./pages/coach/Shift'));
+const Home = lazy(() => import('./pages/member/Home'));
+const Plan = lazy(() => import('./pages/member/Plan'));
+const Progress = lazy(() => import('./pages/member/Progress'));
+const Messages = lazy(() => import('./pages/member/Messages'));
+const Account = lazy(() => import('./pages/member/Account'));
+const Shop = lazy(() => import('./pages/member/Shop'));
+const Gyms = lazy(() => import('./pages/platform/Gyms'));
 
-const NAV = [
-  { to: '/attendance', label: 'Attendance', icon: 'attendance', roles: ['member', 'trainer', 'admin'] },
-  { to: '/memberships', label: 'Memberships', icon: 'memberships', roles: ['member', 'admin'] },
-  { to: '/shop', label: 'Fridge Store', icon: 'shop', roles: ['member', 'admin'] },
-  { to: '/trainer', label: 'Trainer', icon: 'trainer', roles: ['trainer', 'admin'] },
-  { to: '/admin', label: 'Admin', icon: 'admin', roles: ['admin'] },
-];
+const HOME = { admin: '/dashboard', trainer: '/coaching', member: '/home', platform: '/gyms' };
 
-function Icon({ name }) {
+function Splash({ text = 'Loading Veltrix…' }) {
   return (
-    <svg className="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {ICONS[name]}
-    </svg>
+    <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }} aria-busy="true">
+      <span className="muted">{text}</span>
+    </div>
   );
 }
 
-function readStoredToken() {
-  const token = localStorage.getItem(TOKEN_KEY);
-  const payload = decodeToken(token);
-  return payload && !isExpired(payload) ? token : null;
-}
+function Routed() {
+  const { me, status, reload } = useAuth();
 
-export default function App() {
-  const [token, setToken] = useState(readStoredToken);
-
-  if (!token) {
+  if (status === 'loading') return <Splash />;
+  if (status === 'offline') {
     return (
-      <Login
-        onLogin={(newToken) => {
-          localStorage.setItem(TOKEN_KEY, newToken);
-          setToken(newToken);
-        }}
-      />
+      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 20 }}>
+        <div className="panel stack" style={{ maxWidth: 420 }}>
+          <h2>Can't reach Veltrix</h2>
+          <p className="muted">Check your internet connection. If the gym has just opened, the server may take up to a minute to wake up.</p>
+          <button onClick={reload}>Try again</button>
+        </div>
+      </div>
     );
   }
 
-  const role = decodeToken(token)?.role;
-  const links = NAV.filter((n) => n.roles.includes(role));
-  const home = links[0]?.to || '/attendance';
+  if (status !== 'signed-in') {
+    return (
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route path="/g/:code" element={<Login />} />
+        <Route path="/join/:code" element={<Join />} />
+        <Route path="/platform/login" element={<PlatformLogin />} />
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      </Routes>
+    );
+  }
 
-  const logout = () => {
-    localStorage.removeItem(TOKEN_KEY);
-    setToken(null);
-  };
-
-  // Each page is only reachable for the roles that may use it. Anything else goes to the user's home page.
-  const guard = (roles, element) => (roles.includes(role) ? element : <Navigate to={home} replace />);
+  const role = me.role;
+  const home = HOME[role];
+  const needsOnboarding = role === 'member' && !me.has_profile;
+  const allow = (roles, el) => (roles.includes(role) ? el : <Navigate to={home} replace />);
 
   return (
-    <BrowserRouter>
-      <div className="app-shell">
-        {/* Desktop and tablet: persistent sidebar */}
-        <aside className="sidebar">
-          <div className="brand">
-            <span className="brand-mark">V</span>
-            <strong>Veltrix</strong>
-          </div>
-          <nav className="sidebar-nav">
-            {links.map((l) => (
-              <NavLink key={l.to} to={l.to}>
-                <Icon name={l.icon} />
-                <span>{l.label}</span>
-              </NavLink>
-            ))}
-          </nav>
-          <button className="ghost sidebar-logout" onClick={logout}>Log out</button>
-        </aside>
+    <Routes>
+      <Route path="/welcome" element={role === 'member' ? <Onboarding /> : <Navigate to={home} replace />} />
+      {needsOnboarding && <Route path="*" element={<Navigate to="/welcome" replace />} />}
+      <Route element={<Shell />}>
+        <Route path="/dashboard" element={allow(['admin'], <Dashboard />)} />
+        <Route path="/members" element={allow(['admin'], <Members />)} />
+        <Route path="/members/:id" element={allow(['admin'], <MemberDetail />)} />
+        <Route path="/billing" element={allow(['admin'], <Billing />)} />
+        <Route path="/floor" element={allow(['admin'], <Floor />)} />
+        <Route path="/store" element={allow(['admin'], <Store />)} />
+        <Route path="/settings" element={allow(['admin'], <Settings />)} />
+        <Route path="/coaching" element={allow(['admin', 'trainer'], <CoachToday />)} />
+        <Route path="/clients" element={allow(['admin', 'trainer'], <Clients />)} />
+        <Route path="/clients/:id" element={allow(['admin', 'trainer'], <ClientRecord />)} />
+        <Route path="/shift" element={allow(['trainer', 'admin'], <Shift />)} />
+        <Route path="/home" element={allow(['member'], <Home />)} />
+        <Route path="/plan" element={allow(['member'], <Plan />)} />
+        <Route path="/progress" element={allow(['member'], <Progress />)} />
+        <Route path="/messages" element={allow(['member'], <Messages />)} />
+        <Route path="/shop" element={allow(['member'], <Shop />)} />
+        <Route path="/account" element={allow(['member', 'trainer'], <Account />)} />
+        <Route path="/gyms" element={allow(['platform'], <Gyms />)} />
+      </Route>
+      <Route path="*" element={<Navigate to={needsOnboarding ? '/welcome' : home} replace />} />
+    </Routes>
+  );
+}
 
-        <div className="main">
-          <header className="mobile-header">
-            <div className="brand">
-              <span className="brand-mark">V</span>
-              <strong>Veltrix</strong>
-            </div>
-            <button className="ghost small" onClick={logout}>Log out</button>
-          </header>
-
-          <main className="container">
-            <Routes>
-              <Route path="/attendance" element={guard(['member', 'trainer', 'admin'], <Attendance token={token} />)} />
-              <Route path="/memberships" element={guard(['member', 'admin'], <Memberships token={token} />)} />
-              <Route path="/shop" element={guard(['member', 'admin'], <Shop token={token} />)} />
-              <Route path="/trainer" element={guard(['trainer', 'admin'], <Trainer token={token} />)} />
-              <Route path="/admin" element={guard(['admin'], <Admin token={token} />)} />
-              <Route path="*" element={<Navigate to={home} replace />} />
-            </Routes>
-          </main>
-        </div>
-
-        {/* Mobile: floating bottom nav */}
-        <nav className="bottom-nav" aria-label="Main">
-          {links.map((l) => (
-            <NavLink key={l.to} to={l.to} aria-label={l.label}>
-              <Icon name={l.icon} />
-              <span>{l.label}</span>
-            </NavLink>
-          ))}
-        </nav>
-      </div>
-    </BrowserRouter>
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <BrowserRouter>
+        <AuthProvider>
+          <ToastProvider>
+            <Suspense fallback={<div className="page"><PageSkeleton /></div>}>
+              <Routed />
+            </Suspense>
+          </ToastProvider>
+        </AuthProvider>
+      </BrowserRouter>
+    </ErrorBoundary>
   );
 }

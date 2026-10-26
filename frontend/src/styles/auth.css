@@ -1,0 +1,71 @@
+/* Sign-in, join and onboarding screens. */
+
+.auth {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1.18fr) minmax(420px, 1fr);
+  background: var(--bg);
+}
+
+.auth-brand {
+  position: relative;
+  overflow: hidden;
+  padding: 40px 56px 44px;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(120% 80% at 0% 0%, rgba(205, 162, 227, 0.16), transparent 55%),
+    radial-gradient(90% 60% at 100% 100%, rgba(255, 122, 69, 0.09), transparent 60%),
+    var(--bg-deep);
+  border-right: 1px solid var(--line-soft);
+}
+.auth-brand .brand-word { font-size: 26px; }
+.auth-motto { margin-top: auto; max-width: 12ch; font-size: clamp(44px, 5.4vw, 80px); line-height: 0.98; font-weight: 600; letter-spacing: -0.045em; }
+.auth-lede { margin-top: 22px; max-width: 46ch; color: var(--text-2); font-size: 17px; line-height: 1.55; }
+.pulse-canvas { width: 100%; height: 132px; margin: 40px 0 18px; }
+.auth-lines { position: relative; min-height: 48px; }
+.auth-line { color: var(--text); font-size: 17px; font-weight: 500; letter-spacing: -0.01em; transition: opacity 0.6s var(--ease), transform 0.6s var(--ease); }
+.auth-line span { display: block; font-size: 13.5px; color: var(--muted); font-weight: 400; margin-top: 3px; }
+.auth-line[data-hidden='true'] { opacity: 0; transform: translateY(6px); position: absolute; inset: 0; }
+
+.auth-side { display: flex; flex-direction: column; padding: 32px clamp(28px, 5vw, 72px) 28px; }
+.auth-top { display: flex; justify-content: flex-end; min-height: 40px; align-items: center; }
+.auth-form-wrap { width: 100%; max-width: 400px; margin: auto 0; padding: 36px 0; }
+.auth-form-wrap h1 { font-size: 34px; letter-spacing: -0.035em; }
+.auth-form-wrap .gym-tag { margin-top: 8px; color: var(--muted); font-size: 15px; min-height: 22px; }
+.auth-form-wrap .gym-tag strong { color: var(--text); font-weight: 600; }
+.auth-form { margin-top: 28px; display: flex; flex-direction: column; gap: 16px; }
+.auth-form .segmented { align-self: flex-start; }
+.auth-foot { display: flex; justify-content: space-between; gap: 16px; color: var(--faint); font-size: 13px; flex-wrap: wrap; }
+.auth-foot a { color: var(--muted); }
+
+.phone-field { display: flex; align-items: stretch; }
+.phone-field .prefix { display: grid; place-items: center; padding: 0 12px; background: var(--surface-2); border: 1px solid var(--line); border-right: 0; border-radius: var(--r-md) 0 0 var(--r-md); color: var(--muted); font-size: 15px; }
+.phone-field input { border-radius: 0 var(--r-md) var(--r-md) 0; }
+input.pin-field { letter-spacing: 0.5em; font-size: 20px; font-weight: 600; max-width: 220px; }
+input.pin-field::placeholder { letter-spacing: 0.3em; }
+.code-ok { color: var(--good); font-size: 12.5px; font-weight: 500; }
+
+@media (max-width: 980px) {
+  .auth { grid-template-columns: 1fr; }
+  .auth-brand { padding: 22px 20px 20px; border-right: 0; border-bottom: 1px solid var(--line-soft); }
+  .auth-motto { margin-top: 26px; font-size: 38px; max-width: 13ch; }
+  .auth-lede { font-size: 15px; margin-top: 12px; }
+  .pulse-canvas { height: 64px; margin: 18px 0 0; }
+  .auth-lines { display: none; }
+  .auth-side { padding: 8px 20px 24px; }
+  .auth-top { display: none; }
+  .auth-form-wrap { padding: 22px 0 30px; max-width: none; }
+  .auth-form-wrap h1 { font-size: 28px; }
+}
+
+/* ------------------------------------------------------------- onboarding questionnaire */
+.onboard { max-width: 720px; margin: 0 auto; padding: 32px 20px 80px; display: flex; flex-direction: column; gap: 26px; }
+.onboard-step { display: flex; gap: 8px; }
+.onboard-step span { height: 4px; flex: 1; border-radius: 4px; background: var(--line); }
+.onboard-step span.done { background: var(--orchid); }
+.stepper-num { display: flex; align-items: center; gap: 0; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; background: var(--bg-deep); width: fit-content; }
+.stepper-num button { border-radius: 0; background: transparent; color: var(--text); min-width: 44px; min-height: 44px; padding: 0; font-size: 18px; }
+.stepper-num button:hover:not(:disabled) { background: var(--surface-2); }
+.stepper-num input { border: 0; border-radius: 0; width: 84px; text-align: center; background: transparent; font-weight: 600; }
+input[type='range'] { padding: 0; min-height: 30px; accent-color: var(--orchid); background: transparent; border: 0; }

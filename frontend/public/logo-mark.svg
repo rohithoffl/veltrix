@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="vx-rise" x1="30" y1="54" x2="52" y2="10" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#CDA2E3"/>
+      <stop offset="1" stop-color="#FF7A45"/>
+    </linearGradient>
+  </defs>
+  <!-- Left arm: the descent into the rep -->
+  <path d="M12 16 L29 50" stroke="#CDA2E3" stroke-width="9" stroke-linecap="round"/>
+  <!-- Right arm: the climb back up, taller than the left -->
+  <path d="M29 50 L47 13" stroke="url(#vx-rise)" stroke-width="9" stroke-linecap="round"/>
+  <!-- The counted rep -->
+  <circle cx="54" cy="6.5" r="4.5" fill="#FF7A45"/>
+</svg>

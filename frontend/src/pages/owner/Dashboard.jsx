@@ -1,0 +1,277 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis,
+} from 'recharts';
+import { DrillModal } from '../../components/DrillModal';
+import { ErrorNote, PageHead, PageSkeleton } from '../../components/ui';
+import { useAuth } from '../../lib/auth';
+import { METHOD_LABEL, date, paise, paiseCompact, plural } from '../../lib/format';
+import { useApi } from '../../lib/useApi';
+
+const C = {
+  orchid: '#cda2e3',
+  plum: '#7d6690',
+  gold: '#f2c46d',
+  ember: '#ff7a45',
+  grid: '#2b252f',
+  axis: '#776f7e',
+};
+const MONTHS = { '01': 'January', '02': 'February', '03': 'March', '04': 'April', '05': 'May', '06': 'June', '07': 'July', '08': 'August', '09': 'September', '10': 'October', '11': 'November', '12': 'December' };
+const monthName = (key) => `${MONTHS[key.slice(5, 7)]} ${key.slice(0, 4)}`;
+
+const axisProps = { stroke: C.axis, tick: { fill: C.axis, fontSize: 12 }, tickLine: false, axisLine: false };
+
+function Tip({ active, payload, label, rows, hint = 'Click for details' }) {
+  if (!active || !payload?.length) return null;
+  const p = payload[0].payload;
+  return (
+    <div className="chart-tip">
+      <strong>{p.tipLabel || label}</strong>
+      {rows(p).map(([k, v, color]) => (
+        <div key={k} className="row-between" style={{ gap: 18 }}>
+          <span className="muted">{color && <i style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 2, background: color, marginRight: 6 }} />}{k}</span>
+          <span className="num">{v}</span>
+        </div>
+      ))}
+      <div className="hint">{hint}</div>
+    </div>
+  );
+}
+
+/** Recharts chart-level click: returns the series item under the pointer. */
+const pick = (series, onPick) => (state) => {
+  const i = Number(state?.activeIndex ?? state?.activeTooltipIndex);
+  if (Number.isFinite(i) && series[i]) onPick(series[i]);
+};
+
+function pctChange(now, before) {
+  if (!before) return null;
+  return Math.round(((now - before) / before) * 100);
+}
+
+export default function Dashboard() {
+  const { me } = useAuth();
+  const { data, error, reload } = useApi('/dashboard/overview', { poll: 120000 });
+  const [drill, setDrill] = useState(null);
+
+  if (!data) return error ? <ErrorNote error={error} onRetry={reload} /> : <PageSkeleton />;
+  const k = data.kpi;
+  const change = pctChange(k.revenue_month_paise, k.revenue_last_month_same_period_paise);
+  const thisMonth = data.revenue[data.revenue.length - 1].key;
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const attention = [
+    k.expiring_7d > 0 && { text: `${plural(k.expiring_7d, 'membership')} end this week`, action: () => setDrill({ kind: 'expiring', title: 'Memberships ending this week', subtitle: 'Send a reminder from Members, Renewals.' }) },
+    k.lapsed_30d > 0 && { text: `${plural(k.lapsed_30d, 'member')} lapsed in the last 30 days`, action: () => setDrill({ kind: 'lapsed', title: 'Lapsed in the last 30 days', subtitle: 'Members whose membership ended and who have not renewed.' }) },
+    k.plans_to_review > 0 && { text: `${plural(k.plans_to_review, 'plan')} waiting for a coach`, to: '/coaching' },
+    k.unread_messages > 0 && { text: `${plural(k.unread_messages, 'unread message')} from members`, to: '/coaching' },
+    k.checkins_unanswered > 0 && { text: `${plural(k.checkins_unanswered, 'weekly check-in')} without a reply`, to: '/coaching' },
+  ].filter(Boolean);
+
+  const revenue = data.revenue.map((r) => ({ ...r, tipLabel: monthName(r.key) }));
+  const checkins = data.checkins.map((r) => ({ ...r, tipLabel: date(r.key, { weekday: 'short', day: 'numeric', month: 'short' }) }));
+  const growth = data.growth.map((r) => ({ ...r, tipLabel: monthName(r.key) }));
+  const mix = data.plan_mix;
+  const totalMethods = data.payment_methods.reduce((s, m) => s + m.total, 0);
+
+  return (
+    <>
+      <PageHead title={`${greeting}, ${me.full_name.split(' ')[0]}`} sub={`${me.gym.name} on ${date(data.today, { weekday: 'long', day: 'numeric', month: 'long' })}`}>
+        <Link className="btn secondary" to="/members?add=1">Add member</Link>
+        <Link className="btn" to="/billing?record=1">Record payment</Link>
+      </PageHead>
+
+      <section className="kpi-strip" aria-label="Today at a glance">
+        <button className="kpi" onClick={() => setDrill({ kind: 'active', key: thisMonth, title: 'Active members', subtitle: 'Everyone with a membership covering today.' })}>
+          <span className="label">Active members</span>
+          <span className="value">{k.active_members}</span>
+          <span className="sub">{k.new_this_month} joined this month</span>
+        </button>
+        <button className="kpi" onClick={() => setDrill({ kind: 'expiring', title: 'Memberships ending this week', subtitle: 'Ending in the next 7 days, soonest first.' })}>
+          <span className="label">Ending this week</span>
+          <span className={`value ${k.expiring_7d ? 'ember' : ''}`}>{k.expiring_7d}</span>
+          <span className="sub">{k.lapsed_30d} lapsed in 30 days</span>
+        </button>
+        <button className="kpi" onClick={() => setDrill({ kind: 'revenue', key: thisMonth, title: `Payments in ${monthName(thisMonth)}`, subtitle: 'Every payment received this month.' })}>
+          <span className="label">Revenue this month</span>
+          <span className="value">{paiseCompact(k.revenue_month_paise)}</span>
+          <span className="sub">
+            {change === null ? 'No payments last month to compare' : (
+              <><span className={change >= 0 ? 'good' : 'bad'}>{change >= 0 ? '+' : ''}{change}%</span> vs same days last month</>
+            )}
+          </span>
+        </button>
+        <button className="kpi" onClick={() => setDrill({ kind: 'inside', title: 'Inside the gym now', subtitle: 'Checked in today and not yet left.' })}>
+          <span className="label row" style={{ gap: 8 }}>{k.inside_now > 0 && <span className="pulse-dot" />}Inside now</span>
+          <span className={`value ${k.inside_now ? 'ember' : ''}`}>{k.inside_now}</span>
+          <span className="sub">{k.checkins_today} check-ins today, {plural(k.trainers_on_shift, 'trainer')} on shift</span>
+        </button>
+      </section>
+
+      <div className="dash-grid">
+        <section className="panel chart-panel span-8">
+          <div className="panel-head">
+            <div>
+              <h3>Revenue</h3>
+              <p>Last 12 months. Click a month to see its payments.</p>
+            </div>
+            <div className="legend">
+              <span><i style={{ background: C.orchid }} />Memberships</span>
+              <span><i style={{ background: C.plum }} />Personal training</span>
+              <span><i style={{ background: C.gold }} />Store</span>
+            </div>
+          </div>
+          <div className="chart-box tall">
+            <ResponsiveContainer>
+              <BarChart data={revenue} margin={{ top: 8, right: 4, left: -8, bottom: 0 }}
+                onClick={pick(revenue, (r) => setDrill({ kind: 'revenue', key: r.key, title: `Payments in ${monthName(r.key)}`, subtitle: `${paise(r.total)} received.` }))}>
+                <CartesianGrid vertical={false} stroke={C.grid} />
+                <XAxis dataKey="label" {...axisProps} />
+                <YAxis {...axisProps} tickFormatter={(v) => paiseCompact(v)} width={56} />
+                <Tooltip cursor={{ fill: 'rgba(205,162,227,0.07)' }} content={<Tip rows={(p) => [
+                  ['Memberships', paise(p.membership), C.orchid], ['Personal training', paise(p.pt), C.plum], ['Store', paise(p.store), C.gold], ['Total', paise(p.total)],
+                ]} />} />
+                <Bar dataKey="membership" stackId="r" fill={C.orchid} />
+                <Bar dataKey="pt" stackId="r" fill={C.plum} />
+                <Bar dataKey="store" stackId="r" fill={C.gold} radius={[6, 6, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+
+        <section className="panel span-4 stack">
+          <div>
+            <h3>Needs your attention</h3>
+            <p className="small muted" style={{ marginTop: 4 }}>{attention.length ? 'Clear these to keep members coming back.' : 'Nothing waiting. Good day to walk the floor.'}</p>
+          </div>
+          <div className="list">
+            {attention.map((a) => (
+              <div className="list-row" key={a.text}>
+                <span className="grow">{a.text}</span>
+                {a.to ? <Link className="btn secondary small" to={a.to}>Open</Link> : <button className="secondary small" onClick={a.action}>View</button>}
+              </div>
+            ))}
+          </div>
+          <Link className="btn secondary" to="/members?tab=renewals" style={{ marginTop: 'auto' }}>Send renewal reminders</Link>
+        </section>
+
+        <section className="panel chart-panel span-8">
+          <div className="panel-head">
+            <div>
+              <h3>Check-ins</h3>
+              <p>Last 30 days. Darker bars are days that counted towards streaks.</p>
+            </div>
+          </div>
+          <div className="chart-box">
+            <ResponsiveContainer>
+              <BarChart data={checkins} margin={{ top: 8, right: 4, left: -18, bottom: 0 }} barCategoryGap={3}
+                onClick={pick(checkins, (r) => setDrill({ kind: 'checkins', key: r.key, title: `Check-ins on ${date(r.key, { weekday: 'long', day: 'numeric', month: 'short' })}`, subtitle: `${r.visits} visits, ${r.qualified} counted towards streaks.` }))}>
+                <CartesianGrid vertical={false} stroke={C.grid} />
+                <XAxis dataKey="label" {...axisProps} interval={4} />
+                <YAxis {...axisProps} allowDecimals={false} width={44} />
+                <Tooltip cursor={{ fill: 'rgba(205,162,227,0.07)' }} content={<Tip rows={(p) => [['Visits', p.visits], ['Counted for streaks', p.qualified]]} />} />
+                <Bar dataKey="qualified" stackId="c" fill={C.orchid} />
+                <Bar dataKey={(r) => r.visits - r.qualified} name="other" stackId="c" fill={C.plum} radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+
+        <section className="panel chart-panel span-4">
+          <div className="panel-head">
+            <div>
+              <h3>Busiest hours</h3>
+              <p>Arrivals in the last 30 days.</p>
+            </div>
+          </div>
+          <div className="chart-box">
+            <ResponsiveContainer>
+              <BarChart data={data.peak_hours} margin={{ top: 8, right: 4, left: -12, bottom: 0 }} barCategoryGap={2}
+                onClick={pick(data.peak_hours, (r) => setDrill({ kind: 'hour', key: r.key, title: `Arrivals around ${r.label}m`, subtitle: 'Last 30 days, newest first.' }))}>
+                <XAxis dataKey="label" {...axisProps} interval={2} />
+                <YAxis {...axisProps} allowDecimals={false} width={44} />
+                <Tooltip cursor={{ fill: 'rgba(205,162,227,0.07)' }} content={<Tip rows={(p) => [['Arrivals', p.visits]]} />} />
+                <Bar dataKey="visits" radius={[4, 4, 0, 0]}>
+                  {data.peak_hours.map((h) => {
+                    const max = Math.max(...data.peak_hours.map((x) => x.visits));
+                    return <Cell key={h.key} fill={h.visits === max && max > 0 ? C.ember : C.orchid} fillOpacity={0.35 + 0.65 * (max ? h.visits / max : 0)} />;
+                  })}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+
+        <section className="panel chart-panel span-6">
+          <div className="panel-head">
+            <div>
+              <h3>Members</h3>
+              <p>New sign-ups each month, and members active at month end.</p>
+            </div>
+            <div className="legend">
+              <span><i style={{ background: C.plum }} />Joined</span>
+              <span><i style={{ background: C.orchid, height: 3, borderRadius: 2 }} />Active</span>
+            </div>
+          </div>
+          <div className="chart-box">
+            <ResponsiveContainer>
+              <ComposedChart data={growth} margin={{ top: 8, right: 4, left: -18, bottom: 0 }}
+                onClick={pick(growth, (r) => setDrill({ kind: 'joined', key: r.key, title: `Joined in ${monthName(r.key)}`, subtitle: `${r.joined} new, ${r.active} active at month end.` }))}>
+                <CartesianGrid vertical={false} stroke={C.grid} />
+                <XAxis dataKey="label" {...axisProps} />
+                <YAxis {...axisProps} allowDecimals={false} width={44} />
+                <Tooltip cursor={{ fill: 'rgba(205,162,227,0.07)' }} content={<Tip rows={(p) => [['Joined', p.joined, C.plum], ['Active', p.active, C.orchid]]} />} />
+                <Bar dataKey="joined" fill={C.plum} radius={[4, 4, 0, 0]} />
+                <Line dataKey="active" stroke={C.orchid} strokeWidth={2.5} dot={{ r: 3, fill: C.orchid }} activeDot={{ r: 5 }} />
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+
+        <section className="panel span-3 stack">
+          <div className="panel-head" style={{ marginBottom: 0 }}>
+            <div>
+              <h3>Plans members are on</h3>
+              <p>Active memberships by plan. Click one to see who.</p>
+            </div>
+          </div>
+          <div className="stack-sm">
+            {mix.length === 0 && <p className="muted">No active memberships yet.</p>}
+            {mix.map((m) => {
+              const max = Math.max(...mix.map((x) => x.members));
+              return (
+                <button key={m.key} className="quiet" style={{ display: 'block', textAlign: 'left', padding: '8px 10px', height: 'auto', borderRadius: 12, color: 'var(--text)' }}
+                  onClick={() => setDrill({ kind: 'plan', key: m.key, title: `On the ${m.key} plan`, subtitle: `${m.members} active members.` })}>
+                  <span className="row-between"><span>{m.key}</span><span className="num muted">{m.members}</span></span>
+                  <span className="meter flat" style={{ marginTop: 6, display: 'block' }}><span style={{ width: `${(m.members / max) * 100}%` }} /></span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="panel span-3 stack">
+          <div className="panel-head" style={{ marginBottom: 0 }}>
+            <div>
+              <h3>How members paid</h3>
+              <p>This month, by method.</p>
+            </div>
+          </div>
+          <div className="stack-sm">
+            {data.payment_methods.length === 0 && <p className="muted">No payments yet this month.</p>}
+            {data.payment_methods.map((m) => (
+              <button key={m.key} className="quiet" style={{ justifyContent: 'space-between', width: '100%', color: 'var(--text)' }}
+                onClick={() => setDrill({ kind: 'method', key: m.key, title: `${METHOD_LABEL[m.key]} payments this month`, subtitle: paise(m.total) })}>
+                <span>{METHOD_LABEL[m.key] || m.key}</span>
+                <span className="num"><span className="muted">{Math.round((m.total / totalMethods) * 100)}%</span>&nbsp;&nbsp;{paise(m.total)}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      </div>
+
+      {drill && <DrillModal drill={drill} onClose={() => setDrill(null)} />}
+    </>
+  );
+}
