@@ -120,6 +120,13 @@ def training(p: dict) -> dict:
     return {"split_name": split_name, "days": out, "note": note, "skipped_patterns": sorted(skipped)}
 
 
+# Countable foods (no unit) read naturally in the plural: "3 whole eggs", "2 rotis".
+PLURALS = {
+    "roti": "rotis (medium, no ghee)", "egg": "whole eggs", "egg_white": "egg whites", "banana": "bananas",
+    "fruit": "apples, guavas or oranges", "idli": "idlis", "besan_chilla": "besan chillas", "moong_chilla": "moong dal chillas",
+}
+
+
 def _round_step(x: float, step: float) -> float:
     return max(step, round(x / step) * step)
 
@@ -183,6 +190,8 @@ def meals(p: dict, t: dict) -> dict:
             mk += kc * a
             mp += pr * a
             qty = f"{a:g}"
+            if not unit and a != 1:
+                name = PLURALS.get(k, name)
             items.append({"key": k, "amount": f"{qty} {unit}".strip(), "name": name})
         out_meals.append({"name": meal_name, "items": items, "kcal": int(round(mk)), "protein_g": int(round(mp))})
         day_kcal += mk
