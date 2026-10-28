@@ -30,7 +30,7 @@ class MemberIn(BaseModel):
     amount_inr: int | None = Field(None, ge=0)
     reference: str = Field("", max_length=120)
     offer_id: str | None = None
-    whatsapp_opt_in: bool = True
+    whatsapp_opt_in: bool = False
 
 
 class StaffIn(BaseModel):

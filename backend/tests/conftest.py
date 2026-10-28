@@ -98,10 +98,11 @@ class Gym:
         self._phone += 1
         return str(self._phone)
 
-    def join(self, name="Priya", pin="2580"):
+    def join(self, name="Priya", pin="2580", whatsapp=True):
         phone = self.next_phone()
         r = self.client.post("/auth/join", json={"gym_code": self.code, "first_name": name, "phone": phone,
-                                                 "pin": pin, "pin_again": pin, "consent": True})
+                                                 "pin": pin, "pin_again": pin, "consent": True,
+                                                 "whatsapp_opt_in": whatsapp})
         assert r.status_code == 201, r.text
         token = r.json()["access_token"]
         me = self.client.get("/auth/me", headers=auth(token)).json()

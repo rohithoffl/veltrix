@@ -13,30 +13,72 @@ const METHODS = [
 
 export function PlanFields({ plans, value, onChange }) {
   const plan = plans.find((p) => p.id === value.plan_id);
+  const offers = plan?.offers || [];
+  const offer = offers.find((o) => o.id === value.offer_id);
+  const listed = offer ? offer.price_inr : plan?.price_inr;
+  const [quote, setQuote] = useState(null);
+
+  useEffect(() => {
+    if (!value.plan_id) {
+      setQuote(null);
+      return undefined;
+    }
+    let live = true;
+    api.get(`/gym/plans/${value.plan_id}/quote${value.offer_id ? `?offer_id=${value.offer_id}` : ''}`)
+      .then((q) => live && setQuote(q)).catch(() => live && setQuote(null));
+    return () => { live = false; };
+  }, [value.plan_id, value.offer_id]);
+
+  const pick = (planId, offerId) => {
+    const p = plans.find((x) => x.id === planId);
+    const o = p?.offers.find((x) => x.id === offerId);
+    onChange({ ...value, plan_id: planId, offer_id: o ? o.id : '', amount_inr: p ? String(o ? o.price_inr : p.price_inr) : '' });
+  };
+
   return (
     <>
       <label className="field">
-        Plan
-        <select value={value.plan_id} onChange={(e) => {
-          const p = plans.find((x) => x.id === e.target.value);
-          onChange({ ...value, plan_id: e.target.value, amount_inr: p ? String(p.price_inr) : '' });
-        }} required>
-          <option value="">Choose a plan</option>
+        Package
+        <select value={value.plan_id} onChange={(e) => pick(e.target.value, '')} required>
+          <option value="">Choose a package</option>
           {['membership', 'pt'].map((kind) => (
             <optgroup key={kind} label={kind === 'membership' ? 'Memberships' : 'Personal training'}>
               {plans.filter((p) => p.kind === kind).map((p) => (
-                <option key={p.id} value={p.id}>{p.name}, {p.duration_days} days, {rupees(p.price_inr)}</option>
+                <option key={p.id} value={p.id}>{p.name}, {rupees(p.price_inr)}</option>
               ))}
             </optgroup>
           ))}
         </select>
       </label>
+      {plan && <p className="small muted">{plan.length}{plan.bonus ? ` + ${plan.bonus}` : ''}{plan.benefits.length ? `. Includes ${plan.benefits.join(', ')}.` : '.'}</p>}
+      {offers.length > 0 && (
+        <div className="stack-sm">
+          <span className="small" style={{ color: 'var(--text-2)', fontWeight: 500 }}>Offer</span>
+          <div className="chips">
+            <button type="button" className="chip" aria-pressed={!value.offer_id} onClick={() => pick(plan.id, '')}>No offer</button>
+            {offers.map((o) => (
+              <button type="button" key={o.id} className="chip" aria-pressed={value.offer_id === o.id} onClick={() => pick(plan.id, o.id)}>
+                {o.name}: {o.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {quote && (
+        <div className="alert info">
+          <span>
+            {rupees(quote.price_inr)}{quote.discount_inr > 0 && <span className="muted"> (was {rupees(quote.list_price_inr)})</span>}.
+            {' '}Starting today it runs until <strong>{date(quote.ends_on_if_started_today)}</strong>
+            {quote.bonus_label && <>, including {quote.bonus_label}</>}.
+          </span>
+        </div>
+      )}
       <div className="form-grid">
         <label className="field">
           Amount received (₹)
           <input type="number" inputMode="numeric" min="0" value={value.amount_inr} onChange={(e) => onChange({ ...value, amount_inr: e.target.value })} required />
-          {plan && Number(value.amount_inr) !== plan.price_inr && value.amount_inr !== '' && (
-            <span className="hint">Discount of {rupees(plan.price_inr - Number(value.amount_inr))} on the list price</span>
+          {plan && Number(value.amount_inr) !== listed && value.amount_inr !== '' && (
+            <span className="hint">Extra discount of {rupees(listed - Number(value.amount_inr))}</span>
           )}
         </label>
         <label className="field">
@@ -58,11 +100,12 @@ export function PlanFields({ plans, value, onChange }) {
   );
 }
 
-export const emptyPayment = { plan_id: '', amount_inr: '', starts_on: '', method: 'upi', reference: '' };
+export const emptyPayment = { plan_id: '', offer_id: '', amount_inr: '', starts_on: '', method: 'upi', reference: '' };
 
 export function toPaymentBody(v) {
   return {
     plan_id: v.plan_id,
+    offer_id: v.offer_id || null,
     method: v.method,
     amount_inr: v.amount_inr === '' ? null : Number(v.amount_inr),
     reference: v.reference,

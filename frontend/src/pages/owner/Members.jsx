@@ -144,7 +144,7 @@ function AddMember({ onClose, onDone }) {
   const toast = useToast();
   const navigate = useNavigate();
   const plans = useApi('/gym/plans');
-  const [f, setF] = useState({ full_name: '', phone: '', joined_on: '', take_payment: true });
+  const [f, setF] = useState({ full_name: '', phone: '', joined_on: '', take_payment: true, whatsapp_opt_in: false });
   const [pay, setPay] = useState(emptyPayment);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -155,7 +155,7 @@ function AddMember({ onClose, onDone }) {
     setBusy(true);
     setError('');
     try {
-      const body = { full_name: f.full_name, phone: f.phone, joined_on: f.joined_on || null };
+      const body = { full_name: f.full_name, phone: f.phone, joined_on: f.joined_on || null, whatsapp_opt_in: f.whatsapp_opt_in };
       if (f.take_payment) Object.assign(body, toPaymentBody(pay));
       const res = await api.post('/members', body);
       setCreated({ ...res, name: f.full_name, phone: f.phone });
@@ -198,6 +198,7 @@ function AddMember({ onClose, onDone }) {
           </label>
           <label className="field">Joined on<input type="date" value={f.joined_on} onChange={(e) => setF({ ...f, joined_on: e.target.value })} /></label>
         </div>
+        <label className="check"><input type="checkbox" checked={f.whatsapp_opt_in} onChange={(e) => setF({ ...f, whatsapp_opt_in: e.target.checked })} />They agreed to get membership updates on WhatsApp (ask them)</label>
         <label className="check"><input type="checkbox" checked={f.take_payment} onChange={(e) => setF({ ...f, take_payment: e.target.checked })} />Take the first payment now</label>
         {f.take_payment && <PlanFields plans={plans.data || []} value={pay} onChange={setPay} />}
         <p className="small muted">A 4-digit PIN is created for them. You'll see it once on the next screen.</p>

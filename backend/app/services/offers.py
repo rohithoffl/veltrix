@@ -95,7 +95,7 @@ def quote(db, tenant_id: str, plan: dict, offer_id: str | None, today: date) -> 
     if plan_bonus:
         desc += f" + {plan_bonus}"
     if offer:
-        desc += f". Offer: {offer['name']}, {offer_text(offer)}"
+        desc += f", {offer['name']}: {offer_text(offer)}"
     labels = [x for x in [plan_bonus, offer and f"{offer['name']}: {offer_text(offer)}"] if x]
     return {
         "list_price_inr": plan["price_inr"],

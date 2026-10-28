@@ -56,7 +56,7 @@ class JoinIn(GymCode):
     pin: str = Field(..., max_length=10)
     pin_again: str = Field(..., max_length=10)
     consent: bool
-    whatsapp_opt_in: bool = True
+    whatsapp_opt_in: bool = False
 
 
 class ChangeSecretIn(BaseModel):

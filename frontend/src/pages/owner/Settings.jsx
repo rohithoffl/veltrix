@@ -1,26 +1,33 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
+import { useSearchParams } from 'react-router-dom';
 import { ErrorNote, Modal, PageHead, Person, Skeleton, Tabs, useToast } from '../../components/ui';
 import { api } from '../../lib/api';
 import { ago, rupees } from '../../lib/format';
 import { getPosition } from '../../lib/geo';
 import { useApi } from '../../lib/useApi';
+import { Offers, Plans } from './SettingsPackages';
+import { WhatsAppSettings } from './SettingsWhatsApp';
 
 export default function Settings() {
-  const [tab, setTab] = useState('gym');
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') || 'gym';
+  const setTab = (t) => setParams(t === 'gym' ? {} : { tab: t });
   const s = useApi('/gym/settings');
   return (
     <>
-      <PageHead title="Settings" sub="Your gym's details, plans, location and team." />
+      <PageHead title="Settings" sub="Your gym's details, packages, offers, WhatsApp, location and team." />
       <Tabs value={tab} onChange={setTab} tabs={[
-        { key: 'gym', label: 'Gym and GST' }, { key: 'plans', label: 'Plans and prices' },
-        { key: 'location', label: 'Location' }, { key: 'staff', label: 'Team' }, { key: 'join', label: 'Join link' },
+        { key: 'gym', label: 'Gym and GST' }, { key: 'plans', label: 'Packages' }, { key: 'offers', label: 'Offers' },
+        { key: 'whatsapp', label: 'WhatsApp' }, { key: 'location', label: 'Location' }, { key: 'staff', label: 'Team' }, { key: 'join', label: 'Join link' },
       ]} />
       {s.error && <ErrorNote error={s.error} onRetry={s.reload} />}
       {!s.data ? <Skeleton height={300} /> : (
         <>
           {tab === 'gym' && <GymForm s={s} />}
           {tab === 'plans' && <Plans />}
+          {tab === 'offers' && <Offers />}
+          {tab === 'whatsapp' && <WhatsAppSettings />}
           {tab === 'location' && <Location s={s} />}
           {tab === 'staff' && <Staff />}
           {tab === 'join' && <JoinLink s={s.data} />}
@@ -92,69 +99,6 @@ function GymForm({ s }) {
       </div>}
       <div className="form-actions"><button disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</button></div>
     </form>
-  );
-}
-
-function Plans() {
-  const plans = useApi('/gym/plans?include_inactive=true');
-  const toast = useToast();
-  const [edit, setEdit] = useState(null);
-  async function save(e) {
-    e.preventDefault();
-    const body = { name: edit.name, kind: edit.kind, duration_days: Number(edit.duration_days), price_inr: Number(edit.price_inr), active: edit.active, sort: Number(edit.sort || 0) };
-    try {
-      if (edit.id) await api.put(`/gym/plans/${edit.id}`, body);
-      else await api.post('/gym/plans', body);
-      toast('Plan saved');
-      setEdit(null);
-      plans.reload();
-    } catch (err) {
-      toast(err.message, 'error');
-    }
-  }
-  return (
-    <section className="panel flush">
-      <div className="panel-pad row-between">
-        <p className="small muted">Changing a price affects new payments only.</p>
-        <button className="small" onClick={() => setEdit({ name: '', kind: 'membership', duration_days: 30, price_inr: '', active: true, sort: 0 })}>Add plan</button>
-      </div>
-      {!plans.data ? <Skeleton height={200} /> : (
-        <div className="table-wrap">
-          <table>
-            <thead><tr><th>Plan</th><th>Type</th><th className="right">Days</th><th className="right">Price</th><th>Status</th></tr></thead>
-            <tbody>
-              {plans.data.map((p) => (
-                <tr key={p.id} className="clickable" onClick={() => setEdit(p)}>
-                  <td>{p.name}</td>
-                  <td className="muted">{p.kind === 'pt' ? 'Personal training' : 'Membership'}</td>
-                  <td className="right num">{p.duration_days}</td>
-                  <td className="right num">{rupees(p.price_inr)}</td>
-                  <td>{p.active ? <span className="badge good">On sale</span> : <span className="badge">Hidden</span>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {edit && (
-        <Modal title={edit.id ? `Edit ${edit.name}` : 'New plan'} narrow onClose={() => setEdit(null)}>
-          <form className="stack" onSubmit={save}>
-            <label className="field">Name<input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} required maxLength={80} /></label>
-            <div className="form-grid">
-              <label className="field">Type
-                <select value={edit.kind} onChange={(e) => setEdit({ ...edit, kind: e.target.value })}>
-                  <option value="membership">Membership</option><option value="pt">Personal training</option>
-                </select>
-              </label>
-              <label className="field">Days<input type="number" min="1" max="1100" value={edit.duration_days} onChange={(e) => setEdit({ ...edit, duration_days: e.target.value })} required /></label>
-              <label className="field">Price (₹)<input type="number" min="0" value={edit.price_inr} onChange={(e) => setEdit({ ...edit, price_inr: e.target.value })} required /></label>
-            </div>
-            <label className="check"><input type="checkbox" checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} />On sale</label>
-            <div className="form-actions"><button type="button" className="ghost" onClick={() => setEdit(null)}>Cancel</button><button>Save plan</button></div>
-          </form>
-        </Modal>
-      )}
-    </section>
   );
 }
 

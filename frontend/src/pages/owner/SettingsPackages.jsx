@@ -1,0 +1,204 @@
+import { useState } from 'react';
+import { Empty, Modal, Segmented, Skeleton, useToast } from '../../components/ui';
+import { api } from '../../lib/api';
+import { date, rupees } from '../../lib/format';
+import { useApi } from '../../lib/useApi';
+
+const blankPlan = {
+  name: '', kind: 'membership', duration_unit: 'months', duration_value: 1, bonus_months: 0, bonus_days: 0,
+  price_inr: '', benefits: [], description: '', active: true, sort: 0,
+};
+
+export function Plans() {
+  const plans = useApi('/gym/plans?include_inactive=true');
+  const toast = useToast();
+  const [edit, setEdit] = useState(null);
+
+  async function save(e) {
+    e.preventDefault();
+    const body = {
+      name: edit.name, kind: edit.kind, duration_unit: edit.duration_unit, duration_value: Number(edit.duration_value),
+      bonus_months: Number(edit.bonus_months || 0), bonus_days: Number(edit.bonus_days || 0), price_inr: Number(edit.price_inr),
+      benefits: edit.benefits.filter((b) => b.trim()), description: edit.description, active: edit.active, sort: Number(edit.sort || 0),
+    };
+    try {
+      if (edit.id) await api.put(`/gym/plans/${edit.id}`, body);
+      else await api.post('/gym/plans', body);
+      toast('Package saved');
+      setEdit(null);
+      plans.reload();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+
+  const perMonth = edit && edit.duration_unit === 'months' && edit.price_inr
+    ? Math.round(Number(edit.price_inr) / (Number(edit.duration_value) + Number(edit.bonus_months || 0)))
+    : null;
+
+  return (
+    <section className="panel flush">
+      <div className="panel-pad row-between">
+        <p className="small muted">Packages members can buy. Free months are added on every purchase. Price changes affect new payments only.</p>
+        <button className="small" onClick={() => setEdit({ ...blankPlan })}>Add package</button>
+      </div>
+      {!plans.data ? <Skeleton height={200} /> : (
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Package</th><th>Length</th><th>Free</th><th>Benefits</th><th className="right">Price</th><th>Status</th></tr></thead>
+            <tbody>
+              {plans.data.map((p) => (
+                <tr key={p.id} className="clickable" onClick={() => setEdit({ ...p, benefits: [...p.benefits] })}>
+                  <td>{p.name}<span className="tiny faint" style={{ display: 'block' }}>{p.kind === 'pt' ? 'Personal training' : 'Membership'}</span></td>
+                  <td className="nowrap">{p.length}</td>
+                  <td>{p.bonus ? <span className="badge good">+{p.bonus.replace(' free', '')}</span> : <span className="faint">—</span>}</td>
+                  <td className="muted small">{p.benefits.join(', ') || '—'}</td>
+                  <td className="right num">{rupees(p.price_inr)}</td>
+                  <td>{p.active ? <span className="badge good">On sale</span> : <span className="badge">Hidden</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {edit && (
+        <Modal title={edit.id ? `Edit ${edit.name}` : 'New package'} subtitle="For example: 12 months + 2 months free, or 9 months + 1 month free." narrow onClose={() => setEdit(null)}>
+          <form className="stack" onSubmit={save}>
+            <label className="field">Name<input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder="Annual + 2 months free" required maxLength={80} /></label>
+            <div className="form-grid">
+              <label className="field">Type
+                <select value={edit.kind} onChange={(e) => setEdit({ ...edit, kind: e.target.value })}>
+                  <option value="membership">Membership</option><option value="pt">Personal training</option>
+                </select>
+              </label>
+              <label className="field">Price (₹)<input type="number" min="0" value={edit.price_inr} onChange={(e) => setEdit({ ...edit, price_inr: e.target.value })} required /></label>
+            </div>
+            <div className="stack-sm">
+              <span className="small" style={{ color: 'var(--text-2)', fontWeight: 500 }}>Length</span>
+              <div className="row">
+                <input type="number" min="1" max={edit.duration_unit === 'months' ? 36 : 1100} value={edit.duration_value}
+                  onChange={(e) => setEdit({ ...edit, duration_value: e.target.value })} required style={{ width: 100 }} aria-label="Length" />
+                <Segmented label="Length unit" value={edit.duration_unit} onChange={(u) => setEdit({ ...edit, duration_unit: u })}
+                  options={[{ value: 'months', label: 'Months' }, { value: 'days', label: 'Days' }]} />
+              </div>
+            </div>
+            <div className="form-grid">
+              <label className="field">Free months <span className="hint">Added on top</span>
+                <input type="number" min="0" max="24" value={edit.bonus_months} onChange={(e) => setEdit({ ...edit, bonus_months: e.target.value })} /></label>
+              <label className="field">Free days
+                <input type="number" min="0" max="365" value={edit.bonus_days} onChange={(e) => setEdit({ ...edit, bonus_days: e.target.value })} /></label>
+            </div>
+            {perMonth !== null && <p className="small muted">Works out to {rupees(perMonth)} a month including the free months.</p>}
+            <div className="stack-sm">
+              <span className="small" style={{ color: 'var(--text-2)', fontWeight: 500 }}>Benefits <span className="faint">(shown to members, up to 8)</span></span>
+              {edit.benefits.map((b, i) => (
+                <div className="row" key={i} style={{ flexWrap: 'nowrap' }}>
+                  <input value={b} maxLength={80} aria-label={`Benefit ${i + 1}`} onChange={(e) => setEdit({ ...edit, benefits: edit.benefits.map((x, j) => (j === i ? e.target.value : x)) })} />
+                  <button type="button" className="quiet small" onClick={() => setEdit({ ...edit, benefits: edit.benefits.filter((_, j) => j !== i) })} aria-label="Remove benefit">✕</button>
+                </div>
+              ))}
+              {edit.benefits.length < 8 && (
+                <button type="button" className="ghost small" style={{ alignSelf: 'flex-start' }} onClick={() => setEdit({ ...edit, benefits: [...edit.benefits, ''] })}>Add a benefit</button>
+              )}
+            </div>
+            <label className="check"><input type="checkbox" checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} />On sale</label>
+            <div className="form-actions"><button type="button" className="ghost" onClick={() => setEdit(null)}>Cancel</button><button>Save package</button></div>
+          </form>
+        </Modal>
+      )}
+    </section>
+  );
+}
+
+const KIND_LABEL = { bonus_months: 'Extra months free', bonus_days: 'Extra days free', percent_off: 'Percentage off', flat_off: 'Amount off (₹)' };
+const STATE = { live: ['Live', 'good'], scheduled: ['Starts later', 'orchid'], ended: ['Ended', ''], paused: ['Paused', ''] };
+const blankOffer = { name: '', description: '', kind: 'bonus_months', value: 1, plan_ids: [], valid_from: '', valid_until: '', active: true };
+
+export function Offers() {
+  const offers = useApi('/gym/offers');
+  const plans = useApi('/gym/plans?include_inactive=true');
+  const toast = useToast();
+  const [edit, setEdit] = useState(null);
+
+  async function save(e) {
+    e.preventDefault();
+    const body = { ...edit, value: Number(edit.value), valid_from: edit.valid_from || null, valid_until: edit.valid_until || null };
+    delete body.id;
+    try {
+      if (edit.id) await api.put(`/gym/offers/${edit.id}`, body);
+      else await api.post('/gym/offers', body);
+      toast('Offer saved');
+      setEdit(null);
+      offers.reload();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+  const togglePlan = (id) => setEdit({ ...edit, plan_ids: edit.plan_ids.includes(id) ? edit.plan_ids.filter((x) => x !== id) : [...edit.plan_ids, id] });
+  const planName = (id) => plans.data?.find((p) => p.id === id)?.name || 'a removed package';
+
+  return (
+    <section className="panel flush">
+      <div className="panel-pad row-between">
+        <p className="small muted">Time-limited promotions, like a Diwali month free or a student discount. One offer per payment, chosen at the desk or by the member when paying online.</p>
+        <button className="small" onClick={() => setEdit({ ...blankOffer })}>Add offer</button>
+      </div>
+      {!offers.data ? <Skeleton height={160} /> : offers.data.length === 0 ? (
+        <Empty title="No offers yet">Add one before a festival or a slow month.</Empty>
+      ) : (
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Offer</th><th>Gives</th><th>On</th><th>Runs</th><th className="right">Used</th><th>Status</th></tr></thead>
+            <tbody>
+              {offers.data.map((o) => {
+                const [label, tone] = STATE[o.state];
+                return (
+                  <tr key={o.id} className="clickable" onClick={() => setEdit({ ...o, valid_from: o.valid_from || '', valid_until: o.valid_until || '' })}>
+                    <td>{o.name}{o.description && <span className="tiny faint" style={{ display: 'block' }}>{o.description}</span>}</td>
+                    <td className="nowrap">{o.label}</td>
+                    <td className="muted small">{o.plan_ids.length ? o.plan_ids.map(planName).join(', ') : 'All memberships'}</td>
+                    <td className="nowrap small">{o.valid_from ? date(o.valid_from) : 'Now'} to {o.valid_until ? date(o.valid_until) : 'no end date'}</td>
+                    <td className="right num">{o.times_used}</td>
+                    <td><span className={`badge ${tone}`}>{label}</span></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {edit && (
+        <Modal title={edit.id ? `Edit ${edit.name}` : 'New offer'} narrow onClose={() => setEdit(null)}>
+          <form className="stack" onSubmit={save}>
+            <label className="field">Name<input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder="Diwali offer" required minLength={2} maxLength={60} /></label>
+            <label className="field">Note for members <span className="hint">Optional</span>
+              <input value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} placeholder="Join or renew before 15 Nov" maxLength={300} /></label>
+            <div className="form-grid">
+              <label className="field">Gives
+                <select value={edit.kind} onChange={(e) => setEdit({ ...edit, kind: e.target.value })}>
+                  {Object.entries(KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select>
+              </label>
+              <label className="field">{edit.kind === 'percent_off' ? 'Percent' : edit.kind === 'flat_off' ? 'Rupees' : edit.kind === 'bonus_days' ? 'Days' : 'Months'}
+                <input type="number" min="1" max={edit.kind === 'percent_off' ? 90 : 100000} value={edit.value} onChange={(e) => setEdit({ ...edit, value: e.target.value })} required /></label>
+            </div>
+            <div className="form-grid">
+              <label className="field">Starts <span className="hint">Empty = now</span><input type="date" value={edit.valid_from} onChange={(e) => setEdit({ ...edit, valid_from: e.target.value })} /></label>
+              <label className="field">Ends <span className="hint">Empty = until you pause it</span><input type="date" value={edit.valid_until} min={edit.valid_from || undefined} onChange={(e) => setEdit({ ...edit, valid_until: e.target.value })} /></label>
+            </div>
+            <div className="stack-sm">
+              <span className="small" style={{ color: 'var(--text-2)', fontWeight: 500 }}>Packages <span className="faint">(none ticked = every membership package)</span></span>
+              <div className="chips">
+                {(plans.data || []).map((p) => (
+                  <button type="button" key={p.id} className="chip" aria-pressed={edit.plan_ids.includes(p.id)} onClick={() => togglePlan(p.id)}>{p.name}</button>
+                ))}
+              </div>
+            </div>
+            <label className="check"><input type="checkbox" checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} />Active</label>
+            <div className="form-actions"><button type="button" className="ghost" onClick={() => setEdit(null)}>Cancel</button><button>Save offer</button></div>
+          </form>
+        </Modal>
+      )}
+    </section>
+  );
+}

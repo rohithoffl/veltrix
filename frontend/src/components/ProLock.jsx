@@ -8,6 +8,7 @@ const PERKS = [
   'Coach review: health flags and pain go to a trainer before the plan',
   'Weekly check-ins, progress charts and chat with the coach',
   'Contest prep timelines',
+  'Automatic WhatsApp welcome and renewal reminders',
   'Every dashboard chart, with click-through details and CSV export',
 ];
 

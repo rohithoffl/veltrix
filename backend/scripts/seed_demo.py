@@ -45,6 +45,7 @@ def main() -> None:
     ap.add_argument("--owner-password", default="demo-owner-2026")
     ap.add_argument("--members", type=int, default=140)
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--member-phone", default="", help="YOUR mobile number for the demo member, so WhatsApp demo messages reach you")
     ap.add_argument("--reset", action="store_true", help="Delete this demo gym first (only gyms on the 'demo' platform plan)")
     args = ap.parse_args()
     rnd = random.Random(args.seed)
@@ -72,8 +73,8 @@ def main() -> None:
     demo_plans = [
         ("Monthly", "membership", 1, 1500, 1, 0, []),
         ("Quarterly", "membership", 3, 4000, 2, 0, ["1 free body composition scan"]),
-        ("9 months + 1 free", "membership", 9, 10500, 3, 1, ["1 month free", "Free diet consultation"]),
-        ("Annual + 2 months free", "membership", 12, 13000, 4, 2, ["2 months free", "4 guest passes", "Free locker"]),
+        ("9 months + 1 free", "membership", 9, 10500, 3, 1, ["Free diet consultation"]),
+        ("Annual + 2 months free", "membership", 12, 13000, 4, 2, ["4 guest passes", "Free locker"]),
         ("PT: 12 sessions / month", "pt", 1, 6000, 5, 0, ["12 one-to-one sessions", "Monthly progress review"]),
     ]
     plans = {}
@@ -285,10 +286,18 @@ def main() -> None:
                        {"t": t, "m": m["id"], "b": q, "h": rnd.randint(1, 30)})
 
     # A known demo member for walkthroughs: always active, coached by Tara, with a plan.
-    demo_phone = "9812377788"
+    if args.member_phone:
+        from app.common import normalise_phone
+
+        demo_phone = normalise_phone(args.member_phone)
+    else:
+        demo_phone = "9812377788"
     if demo_phone in used_phones:
-        demo_phone = "9812377789"
+        raise SystemExit("That phone number clashed with a random demo member. Run again with --seed 8.")
     demo = person("member", "Priya Iyer", phone=demo_phone, secret=pin_hash, joined=today - timedelta(days=50), code=f"C{args.members + 1:03d}")
+    # Only the demo member can get WhatsApp messages: the other demo members have made-up numbers that
+    # could belong to real people. Opted in only when the number is yours (--member-phone).
+    db.execute(text("update users set whatsapp_opt_in = :w where id = :u"), {"w": bool(args.member_phone), "u": demo})
     db.execute(text("update tenants set next_member_no = :n where id = :t"), {"n": args.members + 2, "t": t})
     pay = str(db.execute(text("""
         insert into payments (tenant_id, user_id, purpose, method, status, amount_paise, plan_id, description, recorded_by, paid_at, created_at)
@@ -308,6 +317,7 @@ Demo gym ready: {args.name}
   Owner ............ {args.owner_email} / {args.owner_password}
   Trainer .......... tara@{args.code}.in / {trainer_pw}
   Member ........... {demo_phone} / PIN 2580  (Priya Iyer; she answers the questionnaire on first sign-in)
+  WhatsApp ......... {'messages for the demo member go to ' + demo_phone if args.member_phone else 'off for demo members (add --member-phone <your number> to receive them)'}
   Members created .. {len(members) + 1}, active now: {len(active) + 1}
 """)
 

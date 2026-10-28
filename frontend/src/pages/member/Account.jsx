@@ -14,6 +14,7 @@ export default function Account() {
     <>
       <PageHead title="Account" sub={`${me.full_name}${me.member_code ? `, member ${me.member_code}` : ''} at ${me.gym.name}`} />
       {me.role === 'member' && <Membership />}
+      {me.role === 'member' && <WhatsAppPref />}
       <ChangeSecret />
       {me.role === 'member' && (
         <section className="panel row-between">
@@ -30,13 +31,16 @@ function Membership() {
   const toast = useToast();
   const b = useApi('/billing/me');
   const [busy, setBusy] = useState(null);
+  const [chosen, setChosen] = useState({});
   if (!b.data) return b.error ? <ErrorNote error={b.error} onRetry={b.reload} /> : <PageSkeleton />;
   const m = b.data.status.membership;
+  const memberships = b.data.plans.filter((p) => p.kind === 'membership');
+  const pt = b.data.plans.filter((p) => p.kind === 'pt');
 
   async function buy(plan) {
     setBusy(plan.id);
     try {
-      const order = await api.post('/billing/checkout', { plan_id: plan.id });
+      const order = await api.post('/billing/checkout', { plan_id: plan.id, offer_id: chosen[plan.id] || null });
       await payOnline(order, {
         name: me.gym.name,
         onPaid: () => { toast('Payment received. Your membership updates in a few seconds.'); setTimeout(() => b.reload(), 4000); },
@@ -62,17 +66,54 @@ function Membership() {
           <p className="muted">{m.expired_on ? `Ended on ${date(m.expired_on)}.` : 'No membership yet.'} Renew at the front desk{me.payments_enabled ? ' or below' : ''}.</p>
         )}
         {b.data.status.pt.active && <p className="small">Personal training until {date(b.data.status.pt.valid_until)}.</p>}
-        {me.payments_enabled && (
-          <div className="grid-2">
-            {b.data.plans.map((p) => (
-              <div key={p.id} className="panel row-between" style={{ background: 'var(--bg-deep)' }}>
-                <span><strong>{p.name}</strong><span className="small muted" style={{ display: 'block' }}>{p.duration_days} days, {rupees(p.charge_paise / 100)}</span></span>
-                <button className="small" disabled={busy !== null} onClick={() => buy(p)}>{busy === p.id ? 'Opening…' : 'Pay'}</button>
-              </div>
-            ))}
-          </div>
-        )}
       </section>
+      {[['Memberships', memberships], ['Personal training', pt]].map(([title, list]) => list.length > 0 && (
+        <section key={title} className="stack">
+          <h3>{title}</h3>
+          <div className="grid-2">
+            {list.map((p) => {
+              const offer = p.offers.find((o) => o.id === chosen[p.id]);
+              return (
+                <div key={p.id} className="panel stack-sm">
+                  <div className="row-between" style={{ alignItems: 'flex-start' }}>
+                    <span>
+                      <strong>{p.name}</strong>
+                      <span className="small muted" style={{ display: 'block' }}>{p.length}{p.bonus ? ` + ${p.bonus}` : ''}</span>
+                    </span>
+                    <span style={{ textAlign: 'right' }}>
+                      <strong className="num" style={{ fontSize: 20 }}>{rupees(offer ? offer.price_inr : p.charge_paise / 100)}</strong>
+                      {offer && offer.price_inr < p.price_inr && <span className="tiny faint" style={{ display: 'block', textDecoration: 'line-through' }}>{rupees(p.price_inr)}</span>}
+                    </span>
+                  </div>
+                  {p.benefits.length > 0 && (
+                    <ul style={{ margin: 0, paddingLeft: 18, color: 'var(--text-2)', fontSize: 14 }}>
+                      {p.benefits.map((x) => <li key={x}>{x}</li>)}
+                    </ul>
+                  )}
+                  {p.offers.length > 0 && (
+                    <div className="chips">
+                      {p.offers.map((o) => (
+                        <button key={o.id} type="button" className="chip" aria-pressed={chosen[p.id] === o.id}
+                          onClick={() => setChosen({ ...chosen, [p.id]: chosen[p.id] === o.id ? undefined : o.id })}
+                          title={o.description || undefined}>
+                          {o.name}: {o.label}{o.valid_until ? `, till ${date(o.valid_until, { day: 'numeric', month: 'short' })}` : ''}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {me.payments_enabled ? (
+                    <button className="small" style={{ alignSelf: 'flex-start' }} disabled={busy !== null} onClick={() => buy(p)}>
+                      {busy === p.id ? 'Opening…' : `Pay ${rupees(offer ? offer.price_inr : p.charge_paise / 100)}`}
+                    </button>
+                  ) : (
+                    <span className="tiny faint">Pay at the front desk{p.offers.length ? ' and mention the offer' : ''}.</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ))}
       <section className="panel flush">
         <div className="panel-pad"><h3>Payments and invoices</h3></div>
         {b.data.payments.length === 0 ? <p className="panel-pad muted">No payments yet.</p> : (
@@ -139,5 +180,32 @@ function ChangeSecret() {
       </div>
       <div className="form-actions"><button disabled={busy}>{busy ? 'Saving…' : `Change ${word}`}</button></div>
     </form>
+  );
+}
+
+function WhatsAppPref() {
+  const { me, setMe } = useAuth();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  async function toggle(e) {
+    const on = e.target.checked;
+    setBusy(true);
+    try {
+      await api.put('/auth/me/whatsapp', { opt_in: on });
+      setMe({ ...me, whatsapp_opt_in: on });
+      toast(on ? 'WhatsApp updates turned on' : 'WhatsApp updates turned off');
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="panel">
+      <label className="check">
+        <input type="checkbox" checked={Boolean(me.whatsapp_opt_in)} disabled={busy} onChange={toggle} />
+        <span><strong>WhatsApp updates</strong><br /><span className="small muted">A welcome message and a reminder before your membership ends. No promotions.</span></span>
+      </label>
+    </section>
   );
 }

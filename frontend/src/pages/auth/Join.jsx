@@ -10,7 +10,7 @@ export default function Join() {
   const gym = useGymLookup(code);
   const { signIn } = useAuth();
   const navigate = useNavigate();
-  const [f, setF] = useState({ first_name: '', phone: '', pin: '', pin_again: '', consent: false });
+  const [f, setF] = useState({ first_name: '', phone: '', pin: '', pin_again: '', consent: false, whatsapp_opt_in: false });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const pin = (k) => (e) => setF({ ...f, [k]: e.target.value.replace(/\D/g, '').slice(0, 6) });
@@ -69,6 +69,10 @@ export default function Join() {
         <label className="check">
           <input type="checkbox" checked={f.consent} onChange={(e) => setF({ ...f, consent: e.target.checked })} />
           <span>I agree to {gym ? gym.name : 'the gym'} storing my details to run my membership and training plan.</span>
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={f.whatsapp_opt_in} onChange={(e) => setF({ ...f, whatsapp_opt_in: e.target.checked })} />
+          <span>Send me a welcome and membership reminders on WhatsApp. I can turn this off any time.</span>
         </label>
         <p className="small muted">Your number is stored encrypted. Only your gym's owner can see it, to contact you about your membership.</p>
         {error && <div className="alert error" role="alert">{error}</div>}

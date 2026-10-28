@@ -49,7 +49,7 @@ def test_bonus_offer_stacks_with_plan_bonus(client, gym):
     r = client.post("/billing/payments", headers=auth(gym.owner), json={"member_id": m["id"], "plan_id": pid, "method": "cash", "offer_id": o}).json()
     start = date.fromisoformat(r["subscription"]["starts_on"])
     assert date.fromisoformat(r["subscription"]["ends_on"]) == add_months(start, 15) - timedelta(days=1)
-    assert "Offer: Diwali, 1 month free" in r["description"]
+    assert r["description"] == "Annual + 2 free (12 months) + 2 months free, Diwali: 1 month free"
     offers = client.get("/gym/offers", headers=auth(gym.owner)).json()
     assert offers[0]["times_used"] == 1 and offers[0]["state"] == "live"
 

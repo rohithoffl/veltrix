@@ -58,8 +58,9 @@ def test_welcome_on_join(client, gym, meta):
 
 
 def test_welcome_on_front_desk_signup_and_opt_out(client, gym, meta):
-    client.post("/members", headers=auth(gym.owner), json={"full_name": "Rahul", "phone": gym.next_phone()})
-    client.post("/members", headers=auth(gym.owner), json={"full_name": "No Thanks", "phone": gym.next_phone(), "whatsapp_opt_in": False})
+    client.post("/members", headers=auth(gym.owner), json={"full_name": "Rahul", "phone": gym.next_phone(), "whatsapp_opt_in": True})
+    client.post("/members", headers=auth(gym.owner), json={"full_name": "Not Asked", "phone": gym.next_phone()})
+    gym.join(name="Declined", whatsapp=False)
     assert [x["params"][0] for x in meta.sent] == ["Rahul"]
 
 
