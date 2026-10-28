@@ -35,6 +35,9 @@ class Settings:
     razorpay_key_secret: str
     razorpay_webhook_secret: str
     plan_engine: str
+    gemini_api_key: str
+    gemini_model: str
+    gemini_timeout_seconds: int
     log_json: bool
     public_app_url: str
 
@@ -93,6 +96,9 @@ def load_settings() -> Settings:
         razorpay_key_secret=os.getenv("RAZORPAY_KEY_SECRET", ""),
         razorpay_webhook_secret=os.getenv("RAZORPAY_WEBHOOK_SECRET", ""),
         plan_engine=os.getenv("PLAN_ENGINE", "rules").strip().lower(),
+        gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
+        gemini_model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip(),
+        gemini_timeout_seconds=int(os.getenv("GEMINI_TIMEOUT_SECONDS", "40")),
         log_json=_bool("LOG_JSON", env == "production"),
         public_app_url=os.getenv("PUBLIC_APP_URL", origins[0] if origins else "").rstrip("/"),
     )

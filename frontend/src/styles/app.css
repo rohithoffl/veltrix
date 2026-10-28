@@ -385,3 +385,12 @@ button.kpi:hover:not(:disabled) { background: rgba(255, 255, 255, 0.025); }
   .sidebar, .dock, .mobile-top, .no-print { display: none !important; }
   body { background: #fff; color: #000; }
 }
+
+/* ------------------------------------------------------------- Pro lock */
+.is-locked { position: relative; overflow: hidden; cursor: pointer; }
+.is-locked > * { filter: blur(6px); opacity: 0.55; pointer-events: none; user-select: none; }
+.is-locked::after {
+  content: 'Veltrix Pro'; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  background: var(--orchid); color: var(--orchid-ink); font-weight: 700; font-size: 13px;
+  padding: 7px 16px; border-radius: var(--pill); box-shadow: var(--shadow);
+}

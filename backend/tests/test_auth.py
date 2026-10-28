@@ -134,3 +134,16 @@ def test_server_errors_keep_cors_headers_and_hide_details():
     assert r.status_code == 500
     assert r.headers["access-control-allow-origin"] == "http://localhost:5173"
     assert "secret" not in r.text and "Reference:" in r.json()["detail"]
+
+
+def test_platform_admin_bootstrap_from_env(monkeypatch, client, db):
+    from app.main import bootstrap_platform_admin
+
+    monkeypatch.setenv("PLATFORM_ADMIN_EMAIL", "Boot@Veltrix.test")
+    monkeypatch.setenv("PLATFORM_ADMIN_PASSWORD", "first-password-123")
+    bootstrap_platform_admin()
+    assert client.post("/auth/platform/login", json={"email": "boot@veltrix.test", "password": "first-password-123"}).status_code == 200
+    # Running again with a different password never overwrites the existing account.
+    monkeypatch.setenv("PLATFORM_ADMIN_PASSWORD", "attacker-password-999")
+    bootstrap_platform_admin()
+    assert client.post("/auth/platform/login", json={"email": "boot@veltrix.test", "password": "attacker-password-999"}).status_code == 401

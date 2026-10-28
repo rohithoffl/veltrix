@@ -69,12 +69,12 @@ def platform_token(client):
 class Gym:
     """A freshly onboarded gym with an owner, a trainer and helpers to add members."""
 
-    def __init__(self, client, platform_token):
+    def __init__(self, client, platform_token, tier="pro"):
         self.client = client
         self.code = f"gym-{uuid.uuid4().hex[:8]}"
         r = client.post("/platform/gyms", headers=auth(platform_token), json={
             "code": self.code, "name": "Iron Temple", "owner_name": "Owner", "owner_email": f"owner@{self.code}.in",
-            "owner_password": "owner-pass-1",
+            "owner_password": "owner-pass-1", "tier": tier,
         })
         assert r.status_code == 201, r.text
         self.id = r.json()["id"]

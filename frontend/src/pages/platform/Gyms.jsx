@@ -4,7 +4,7 @@ import { api } from '../../lib/api';
 import { ago, date, paise } from '../../lib/format';
 import { useApi } from '../../lib/useApi';
 
-const blank = { code: '', name: '', phone: '', address: '', owner_name: '', owner_email: '', owner_password: '', platform_plan: 'trial' };
+const blank = { code: '', name: '', phone: '', address: '', owner_name: '', owner_email: '', owner_password: '', platform_plan: 'trial', tier: 'pro', pro_days: 14 };
 
 export default function Gyms() {
   const gyms = useApi('/platform/gyms');
@@ -17,7 +17,7 @@ export default function Gyms() {
   async function create(e) {
     e.preventDefault();
     try {
-      await api.post('/platform/gyms', f);
+      await api.post('/platform/gyms', { ...f, pro_days: f.tier === 'pro' && f.pro_days ? Number(f.pro_days) : null });
       setCreated(f);
       setAdding(false);
       setF(blank);
@@ -29,7 +29,10 @@ export default function Gyms() {
   async function save(e) {
     e.preventDefault();
     try {
-      await api.patch(`/platform/gyms/${editing.id}`, { active: editing.active, platform_plan: editing.platform_plan, platform_notes: editing.platform_notes });
+      await api.patch(`/platform/gyms/${editing.id}`, {
+        active: editing.active, platform_plan: editing.platform_plan, platform_notes: editing.platform_notes, tier: editing.tier,
+        ...(editing.pro_until ? { pro_until: editing.pro_until } : { clear_pro_until: true }),
+      });
       toast('Gym updated');
       setEditing(null);
       gyms.reload();
@@ -49,12 +52,15 @@ export default function Gyms() {
         {!gyms.data ? <div className="panel-pad"><Skeleton height={200} /></div> : (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Gym</th><th>Plan</th><th className="right">Active members</th><th className="right">Trainers</th><th className="right">This month</th><th>Last activity</th><th>Status</th></tr></thead>
+              <thead><tr><th>Gym</th><th>Tier</th><th className="right">Active members</th><th className="right">Trainers</th><th className="right">This month</th><th>Last activity</th><th>Status</th></tr></thead>
               <tbody>
                 {gyms.data.map((g) => (
                   <tr key={g.id} className="clickable" onClick={() => setEditing({ ...g })}>
                     <td><strong>{g.name}</strong><span className="small muted" style={{ display: 'block' }}>{g.code}, since {date(g.created_at)}</span></td>
-                    <td>{g.platform_plan}</td>
+                    <td>
+                      <span className={`badge ${g.tier === 'pro' ? 'orchid' : ''}`}>{g.tier === 'pro' ? 'Pro' : 'Free'}</span>
+                      <span className="tiny muted" style={{ display: 'block', marginTop: 4 }}>{g.tier === 'pro' && g.pro_until ? `until ${date(g.pro_until)}` : g.platform_plan}</span>
+                    </td>
                     <td className="right num">{g.active_members} <span className="faint">/ {g.members}</span></td>
                     <td className="right num">{g.trainers}</td>
                     <td className="right num nowrap">{paise(g.revenue_month_paise)}</td>
@@ -78,7 +84,13 @@ export default function Gyms() {
             </div>
             <div className="form-grid">
               <label className="field">Gym phone<input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></label>
-              <label className="field">Veltrix plan<select value={f.platform_plan} onChange={(e) => setF({ ...f, platform_plan: e.target.value })}><option value="trial">Trial</option><option value="starter">Starter</option><option value="pro">Pro</option></select></label>
+              <label className="field">Tier
+                <select value={f.tier} onChange={(e) => setF({ ...f, tier: e.target.value, platform_plan: e.target.value === 'pro' ? 'trial' : 'free' })}>
+                  <option value="pro">Pro trial</option><option value="free">Free</option>
+                </select>
+              </label>
+              {f.tier === 'pro' && <label className="field">Trial length (days) <span className="hint">Empty = Pro with no end</span>
+                <input type="number" min="1" max="1100" value={f.pro_days} onChange={(e) => setF({ ...f, pro_days: e.target.value })} /></label>}
             </div>
             <label className="field">Address<input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></label>
             <hr className="divider" />
@@ -110,7 +122,15 @@ Temporary password: ${created.owner_password}`}
       {editing && (
         <Modal title={editing.name} subtitle={editing.code} narrow onClose={() => setEditing(null)}>
           <form className="stack" onSubmit={save}>
-            <label className="field">Veltrix plan<input value={editing.platform_plan} onChange={(e) => setEditing({ ...editing, platform_plan: e.target.value })} /></label>
+            <div className="form-grid">
+              <label className="field">Tier
+                <select value={editing.tier} onChange={(e) => setEditing({ ...editing, tier: e.target.value })}><option value="free">Free</option><option value="pro">Pro</option></select>
+              </label>
+              {editing.tier === 'pro' && <label className="field">Pro until <span className="hint">Empty = no end date</span>
+                <input type="date" value={editing.pro_until || ''} onChange={(e) => setEditing({ ...editing, pro_until: e.target.value })} /></label>}
+            </div>
+            <label className="field">Billing label <span className="hint">For your notes, e.g. trial, monthly, annual</span>
+              <input value={editing.platform_plan} onChange={(e) => setEditing({ ...editing, platform_plan: e.target.value })} /></label>
             <label className="field">Notes<textarea value={editing.platform_notes} onChange={(e) => setEditing({ ...editing, platform_notes: e.target.value })} /></label>
             <label className="check"><input type="checkbox" checked={editing.active} onChange={(e) => setEditing({ ...editing, active: e.target.checked })} />Live (untick to pause: nobody at this gym can sign in)</label>
             <div className="form-actions"><button type="button" className="ghost" onClick={() => setEditing(null)}>Cancel</button><button>Save</button></div>

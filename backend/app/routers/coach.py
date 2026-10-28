@@ -8,6 +8,7 @@ from sqlalchemy import text
 from .. import plan_engine
 from ..common import parse_uuid, today_for
 from ..db import get_db
+from ..tiers import require_feature
 from ..security import StaffUser, User
 from ..services.billing import membership_status
 from ..services.coaching import (
@@ -76,7 +77,7 @@ class ContestIn(BaseModel):
 
 # ---------------------------------------------------------------- today
 
-@router.get("/today")
+@router.get("/today", dependencies=[Depends(require_feature("coaching"))])
 def today_view(user: User = StaffUser, db=Depends(get_db)):
     cond, params = coach_scope_sql(user)
     today = today_for(user.timezone)
@@ -173,21 +174,21 @@ def client_record(member_id: str, user: User = StaffUser, db=Depends(get_db)):
 
 # ---------------------------------------------------------------- plans
 
-@router.post("/clients/{member_id}/plans/regenerate", status_code=201)
+@router.post("/clients/{member_id}/plans/regenerate", status_code=201, dependencies=[Depends(require_feature("coaching"))])
 def regenerate(member_id: str, user: User = StaffUser, db=Depends(get_db)):
     mid = parse_uuid(member_id)
     ensure_client(db, user, mid)
     profile = load_profile(db, mid)
     if profile is None:
         raise HTTPException(409, "This member hasn't answered the questions yet")
-    plan, flags, engine = plan_engine.generate(profile)
+    plan, flags, engine = plan_engine.generate(profile, "pro")
     result = create_plan(db, user.tenant_id, mid, plan, flags, engine=engine, source="coach", send=False,
                          sent_by=None, today=today_for(user.timezone))
     db.commit()
     return result
 
 
-@router.post("/clients/{member_id}/plans", status_code=201)
+@router.post("/clients/{member_id}/plans", status_code=201, dependencies=[Depends(require_feature("coaching"))])
 def save_draft(member_id: str, body: PlanEditIn, user: User = StaffUser, db=Depends(get_db)):
     """Saves the coach's edited plan as the member's draft. Meals and other generated parts are kept."""
     mid = parse_uuid(member_id)
@@ -208,7 +209,7 @@ def save_draft(member_id: str, body: PlanEditIn, user: User = StaffUser, db=Depe
     return result
 
 
-@router.post("/plans/{plan_id}/send")
+@router.post("/plans/{plan_id}/send", dependencies=[Depends(require_feature("coaching"))])
 def send(plan_id: str, user: User = StaffUser, db=Depends(get_db)):
     pid = parse_uuid(plan_id)
     row = db.execute(text("select user_id from coaching_plans where id = :p and tenant_id = :t"),
@@ -221,7 +222,7 @@ def send(plan_id: str, user: User = StaffUser, db=Depends(get_db)):
     return {"ok": True}
 
 
-@router.post("/plans/{plan_id}/discard")
+@router.post("/plans/{plan_id}/discard", dependencies=[Depends(require_feature("coaching"))])
 def discard(plan_id: str, user: User = StaffUser, db=Depends(get_db)):
     pid = parse_uuid(plan_id)
     row = db.execute(text("select user_id from coaching_plans where id = :p and tenant_id = :t and status = 'needs_review'"),
@@ -236,7 +237,7 @@ def discard(plan_id: str, user: User = StaffUser, db=Depends(get_db)):
 
 # ---------------------------------------------------------------- messages and check-ins
 
-@router.get("/clients/{member_id}/messages")
+@router.get("/clients/{member_id}/messages", dependencies=[Depends(require_feature("coaching"))])
 def thread(member_id: str, user: User = StaffUser, db=Depends(get_db)):
     mid = parse_uuid(member_id)
     ensure_client(db, user, mid)
@@ -251,7 +252,7 @@ def thread(member_id: str, user: User = StaffUser, db=Depends(get_db)):
     return [dict(r) for r in reversed(rows)]
 
 
-@router.post("/clients/{member_id}/messages", status_code=201)
+@router.post("/clients/{member_id}/messages", status_code=201, dependencies=[Depends(require_feature("coaching"))])
 def reply(member_id: str, body: MessageIn, user: User = StaffUser, db=Depends(get_db)):
     mid = parse_uuid(member_id)
     ensure_client(db, user, mid)
@@ -265,7 +266,7 @@ def reply(member_id: str, body: MessageIn, user: User = StaffUser, db=Depends(ge
     return {"ok": True}
 
 
-@router.post("/checkins/{checkin_id}/reply")
+@router.post("/checkins/{checkin_id}/reply", dependencies=[Depends(require_feature("coaching"))])
 def reply_checkin(checkin_id: str, body: MessageIn, user: User = StaffUser, db=Depends(get_db)):
     cid = parse_uuid(checkin_id)
     row = db.execute(text("select user_id, week_of from checkins where id = :c and tenant_id = :t"),
@@ -300,7 +301,7 @@ def log_session(member_id: str, body: SessionIn, user: User = StaffUser, db=Depe
 
 # ---------------------------------------------------------------- contest prep
 
-@router.put("/clients/{member_id}/contest")
+@router.put("/clients/{member_id}/contest", dependencies=[Depends(require_feature("contest_prep"))])
 def save_contest(member_id: str, body: ContestIn, user: User = StaffUser, db=Depends(get_db)):
     mid = parse_uuid(member_id)
     ensure_client(db, user, mid)

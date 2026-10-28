@@ -5,7 +5,7 @@ import { Thread } from '../../components/Thread';
 import { WeightChart } from '../../components/WeightChart';
 import { Avatar, ErrorNote, PageSkeleton, Tabs, useToast } from '../../components/ui';
 import { api } from '../../lib/api';
-import { useAuth } from '../../lib/auth';
+import { useAuth, useFeature } from '../../lib/auth';
 import { date, dateTime, shortDate } from '../../lib/format';
 import { useApi } from '../../lib/useApi';
 
@@ -17,6 +17,8 @@ export default function ClientRecord() {
   const { me } = useAuth();
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') || 'plan';
+  const coaching = useFeature('coaching');
+  const contestOn = useFeature('contest_prep');
   const rec = useApi(`/coach/clients/${id}`);
 
   if (!rec.data) return rec.error ? <ErrorNote error={rec.error} onRetry={rec.reload} /> : <PageSkeleton />;
@@ -37,23 +39,25 @@ export default function ClientRecord() {
         </div>
       </div>
       <Tabs value={tab} onChange={(t) => setParams({ tab: t })} tabs={[
-        { key: 'plan', label: draft ? 'Plan (review)' : 'Plan' }, { key: 'messages', label: 'Messages' },
-        { key: 'progress', label: 'Progress' }, { key: 'record', label: 'Client record' }, { key: 'contest', label: 'Contest prep' },
+        { key: 'plan', label: draft && coaching ? 'Plan (review)' : 'Plan' },
+        ...(coaching ? [{ key: 'messages', label: 'Messages' }] : []),
+        { key: 'progress', label: coaching ? 'Progress' : 'PT sessions' }, { key: 'record', label: 'Client record' },
+        ...(contestOn ? [{ key: 'contest', label: 'Contest prep' }] : []),
       ]} />
-      {tab === 'plan' && <PlanTab d={d} id={id} reload={rec.reload} />}
-      {tab === 'messages' && <MessagesTab id={id} />}
-      {tab === 'progress' && <ProgressTab d={d} id={id} reload={rec.reload} />}
+      {tab === 'plan' && <PlanTab d={d} id={id} reload={rec.reload} coaching={coaching} />}
+      {tab === 'messages' && coaching && <MessagesTab id={id} />}
+      {tab === 'progress' && <ProgressTab d={d} id={id} reload={rec.reload} coaching={coaching} />}
       {tab === 'record' && <RecordTab d={d} />}
-      {tab === 'contest' && <ContestTab d={d} id={id} reload={rec.reload} />}
+      {tab === 'contest' && contestOn && <ContestTab d={d} id={id} reload={rec.reload} />}
     </>
   );
 }
 
-function PlanTab({ d, id, reload }) {
+function PlanTab({ d, id, reload, coaching }) {
   const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const draft = d.plans.find((p) => p.status === 'needs_review');
+  const draft = coaching ? d.plans.find((p) => p.status === 'needs_review') : null;
   const sent = d.plans.find((p) => p.status === 'sent');
   const shown = draft || sent;
 
@@ -72,6 +76,7 @@ function PlanTab({ d, id, reload }) {
   }
 
   if (!d.profile) return <div className="panel"><p className="muted">{d.full_name.split(' ')[0]} hasn't answered the plan questions yet. They're asked the next time they sign in.</p></div>;
+  if (!shown && !coaching) return <div className="panel"><p className="muted">No plan yet. The member gets the starter plan when they answer the questions.</p></div>;
   if (!shown) {
     return (
       <div className="panel stack">
@@ -100,7 +105,7 @@ function PlanTab({ d, id, reload }) {
             </>
           )}
         </div>
-        {!editing && (
+        {!editing && coaching && (
           <div className="row">
             <button className="ghost small" disabled={busy} onClick={() => run(() => api.post(`/coach/clients/${id}/plans/regenerate`), 'New draft created from their latest answers')}>Redraft</button>
             <button className="secondary small" onClick={() => setEditing(true)}>Edit</button>
@@ -133,7 +138,7 @@ function MessagesTab({ id }) {
   );
 }
 
-function ProgressTab({ d, id, reload }) {
+function ProgressTab({ d, id, reload, coaching }) {
   const toast = useToast();
   const [s, setS] = useState({ duration_minutes: 60, weight_kg: '', notes: '' });
   async function log(e) {
@@ -149,12 +154,14 @@ function ProgressTab({ d, id, reload }) {
   }
   return (
     <>
-      <section className="panel stack">
-        <h3>Weight from weekly check-ins</h3>
-        <WeightChart checkins={d.checkins} />
-      </section>
-      <div className="grid-2">
+      {coaching && (
         <section className="panel stack">
+          <h3>Weight from weekly check-ins</h3>
+          <WeightChart checkins={d.checkins} />
+        </section>
+      )}
+      <div className={coaching ? 'grid-2' : ''}>
+        {coaching && <section className="panel stack">
           <h3>Weekly check-ins</h3>
           {d.checkins.length === 0 ? <p className="muted">No check-ins yet.</p> : (
             <div className="list">
@@ -169,7 +176,7 @@ function ProgressTab({ d, id, reload }) {
               ))}
             </div>
           )}
-        </section>
+        </section>}
         <section className="panel stack">
           <h3>Personal training sessions</h3>
           <form className="stack" onSubmit={log}>

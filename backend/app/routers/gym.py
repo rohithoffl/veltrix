@@ -8,6 +8,7 @@ from sqlalchemy import text
 from ..common import GeoIn, audit, parse_uuid
 from ..config import settings
 from ..db import get_db
+from ..tiers import effective_tier
 from ..security import AdminUser, AnyUser, User
 
 router = APIRouter(prefix="/gym", tags=["gym"])
@@ -58,7 +59,7 @@ def get_settings(user: User = AdminUser, db=Depends(get_db)):
     row = db.execute(
         text("""
             select code, name, phone, address, gstin, gst_rate, prices_include_gst, invoice_prefix,
-                   timezone, autopilot_plans, platform_plan
+                   timezone, autopilot_plans, platform_plan, tier, pro_until
             from tenants where id = :t
         """),
         {"t": user.tenant_id},
@@ -71,6 +72,7 @@ def get_settings(user: User = AdminUser, db=Depends(get_db)):
         **dict(row),
         "gst_rate": float(row["gst_rate"]),
         "location": dict(loc) if loc else None,
+        "effective_tier": effective_tier(row["tier"], row["pro_until"], row["timezone"]),
         "join_link": f"{settings.public_app_url}/join/{row['code']}",
         "payments_enabled": settings.payments_enabled,
     }

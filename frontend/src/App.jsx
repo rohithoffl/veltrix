@@ -4,6 +4,7 @@ import { Shell } from './components/Shell';
 import { ErrorBoundary, PageSkeleton, ToastProvider } from './components/ui';
 import { AuthProvider, useAuth } from './lib/auth';
 import Login from './pages/auth/Login';
+import { ProLock } from './components/ProLock';
 
 const Join = lazy(() => import('./pages/auth/Join'));
 const PlatformLogin = lazy(() => import('./pages/auth/PlatformLogin'));
@@ -66,9 +67,12 @@ function Routed() {
   }
 
   const role = me.role;
-  const home = HOME[role];
+  const features = me.features || [];
+  const coaching = features.includes('coaching');
+  const home = role === 'trainer' && !coaching ? '/clients' : HOME[role];
   const needsOnboarding = role === 'member' && !me.has_profile;
   const allow = (roles, el) => (roles.includes(role) ? el : <Navigate to={home} replace />);
+  const pro = (feature, el) => (features.includes(feature) ? el : <ProLock />);
 
   if (needsOnboarding) {
     return (
@@ -90,14 +94,14 @@ function Routed() {
         <Route path="/floor" element={allow(['admin'], <Floor />)} />
         <Route path="/store" element={allow(['admin'], <Store />)} />
         <Route path="/settings" element={allow(['admin'], <Settings />)} />
-        <Route path="/coaching" element={allow(['admin', 'trainer'], <CoachToday />)} />
+        <Route path="/coaching" element={allow(['admin', 'trainer'], pro('coaching', <CoachToday />))} />
         <Route path="/clients" element={allow(['admin', 'trainer'], <Clients />)} />
         <Route path="/clients/:id" element={allow(['admin', 'trainer'], <ClientRecord />)} />
         <Route path="/shift" element={allow(['trainer', 'admin'], <Shift />)} />
         <Route path="/home" element={allow(['member'], <Home />)} />
         <Route path="/plan" element={allow(['member'], <Plan />)} />
-        <Route path="/progress" element={allow(['member'], <Progress />)} />
-        <Route path="/messages" element={allow(['member'], <Messages />)} />
+        <Route path="/progress" element={allow(['member'], pro('coaching', <Progress />))} />
+        <Route path="/messages" element={allow(['member'], pro('coaching', <Messages />))} />
         <Route path="/shop" element={allow(['member'], <Shop />)} />
         <Route path="/account" element={allow(['member', 'trainer'], <Account />)} />
         <Route path="/gyms" element={allow(['platform'], <Gyms />)} />

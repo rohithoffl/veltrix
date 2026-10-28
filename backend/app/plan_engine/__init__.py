@@ -1,18 +1,18 @@
 """
-Plan engines. 'rules' is the default and has no running cost. An AI engine can be added later by
-implementing generate(profile) -> (plan, flags) and setting PLAN_ENGINE=ai; until then any other
-value falls back to the rules engine.
+Plan engines by tier:
+- free: rules.generate_basic, a safe starter template with no targets or meals.
+- pro:  Gemini when GEMINI_API_KEY is set (targets from the rules engine, exercises and meals from Gemini,
+        strictly validated); otherwise, or if Gemini fails, the full rules engine.
 """
-import logging
-
-from ..config import settings
-from . import rules
-
-log = logging.getLogger("veltrix.plans")
+from . import gemini, rules
 
 
-def generate(profile: dict) -> tuple[dict, list[str], str]:
-    if settings.plan_engine != "rules":
-        log.warning("PLAN_ENGINE=%s is not available yet; using the rules engine", settings.plan_engine)
+def generate(profile: dict, tier: str = "pro") -> tuple[dict, list[str], str]:
+    if tier != "pro":
+        plan, flags = rules.generate_basic(profile)
+        return plan, flags, rules.BASIC_ENGINE_NAME
+    ai = gemini.generate(profile)
+    if ai is not None:
+        return ai
     plan, flags = rules.generate(profile)
     return plan, flags, rules.ENGINE_NAME

@@ -5,7 +5,8 @@ import {
 } from 'recharts';
 import { DrillModal } from '../../components/DrillModal';
 import { ErrorNote, PageHead, PageSkeleton } from '../../components/ui';
-import { useAuth } from '../../lib/auth';
+import { useAuth, useFeature } from '../../lib/auth';
+import { ProLockModal } from '../../components/ProLock';
 import { METHOD_LABEL, date, paise, paiseCompact, plural } from '../../lib/format';
 import { useApi } from '../../lib/useApi';
 
@@ -54,6 +55,10 @@ export default function Dashboard() {
   const { me } = useAuth();
   const { data, error, reload } = useApi('/dashboard/overview', { poll: 120000 });
   const [drill, setDrill] = useState(null);
+  const [upsell, setUpsell] = useState(false);
+  const pro = useFeature('analytics');
+  // Drill-downs are a Pro feature; on Free a click explains what Pro adds instead.
+  const openDrill = (d) => (pro ? setDrill(d) : setUpsell(true));
 
   if (!data) return error ? <ErrorNote error={error} onRetry={reload} /> : <PageSkeleton />;
   const k = data.kpi;
@@ -62,8 +67,8 @@ export default function Dashboard() {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const attention = [
-    k.expiring_7d > 0 && { text: `${plural(k.expiring_7d, 'membership')} end this week`, action: () => setDrill({ kind: 'expiring', title: 'Memberships ending this week', subtitle: 'Send a reminder from Members, Renewals.' }) },
-    k.lapsed_30d > 0 && { text: `${plural(k.lapsed_30d, 'member')} lapsed in the last 30 days`, action: () => setDrill({ kind: 'lapsed', title: 'Lapsed in the last 30 days', subtitle: 'Members whose membership ended and who have not renewed.' }) },
+    k.expiring_7d > 0 && { text: `${plural(k.expiring_7d, 'membership')} end this week`, action: () => openDrill({ kind: 'expiring', title: 'Memberships ending this week', subtitle: 'Send a reminder from Members, Renewals.' }) },
+    k.lapsed_30d > 0 && { text: `${plural(k.lapsed_30d, 'member')} lapsed in the last 30 days`, action: () => openDrill({ kind: 'lapsed', title: 'Lapsed in the last 30 days', subtitle: 'Members whose membership ended and who have not renewed.' }) },
     k.plans_to_review > 0 && { text: `${plural(k.plans_to_review, 'plan')} waiting for a coach`, to: '/coaching' },
     k.unread_messages > 0 && { text: `${plural(k.unread_messages, 'unread message')} from members`, to: '/coaching' },
     k.checkins_unanswered > 0 && { text: `${plural(k.checkins_unanswered, 'weekly check-in')} without a reply`, to: '/coaching' },
@@ -83,17 +88,17 @@ export default function Dashboard() {
       </PageHead>
 
       <section className="kpi-strip" aria-label="Today at a glance">
-        <button className="kpi" onClick={() => setDrill({ kind: 'active', key: thisMonth, title: 'Active members', subtitle: 'Everyone with a membership covering today.' })}>
+        <button className="kpi" onClick={() => openDrill({ kind: 'active', key: thisMonth, title: 'Active members', subtitle: 'Everyone with a membership covering today.' })}>
           <span className="label">Active members</span>
           <span className="value">{k.active_members}</span>
           <span className="sub">{k.new_this_month} joined this month</span>
         </button>
-        <button className="kpi" onClick={() => setDrill({ kind: 'expiring', title: 'Memberships ending this week', subtitle: 'Ending in the next 7 days, soonest first.' })}>
+        <button className="kpi" onClick={() => openDrill({ kind: 'expiring', title: 'Memberships ending this week', subtitle: 'Ending in the next 7 days, soonest first.' })}>
           <span className="label">Ending this week</span>
           <span className={`value ${k.expiring_7d ? 'ember' : ''}`}>{k.expiring_7d}</span>
           <span className="sub">{k.lapsed_30d} lapsed in 30 days</span>
         </button>
-        <button className="kpi" onClick={() => setDrill({ kind: 'revenue', key: thisMonth, title: `Payments in ${monthName(thisMonth)}`, subtitle: 'Every payment received this month.' })}>
+        <button className="kpi" onClick={() => openDrill({ kind: 'revenue', key: thisMonth, title: `Payments in ${monthName(thisMonth)}`, subtitle: 'Every payment received this month.' })}>
           <span className="label">Revenue this month</span>
           <span className="value">{paiseCompact(k.revenue_month_paise)}</span>
           <span className="sub">
@@ -102,7 +107,7 @@ export default function Dashboard() {
             )}
           </span>
         </button>
-        <button className="kpi" onClick={() => setDrill({ kind: 'inside', title: 'Inside the gym now', subtitle: 'Checked in today and not yet left.' })}>
+        <button className="kpi" onClick={() => openDrill({ kind: 'inside', title: 'Inside the gym now', subtitle: 'Checked in today and not yet left.' })}>
           <span className="label row" style={{ gap: 8 }}>{k.inside_now > 0 && <span className="pulse-dot" />}Inside now</span>
           <span className={`value ${k.inside_now ? 'ember' : ''}`}>{k.inside_now}</span>
           <span className="sub">{k.checkins_today} check-ins today, {plural(k.trainers_on_shift, 'trainer')} on shift</span>
@@ -125,7 +130,7 @@ export default function Dashboard() {
           <div className="chart-box tall">
             <ResponsiveContainer>
               <BarChart data={revenue} margin={{ top: 8, right: 4, left: -8, bottom: 0 }}
-                onClick={pick(revenue, (r) => setDrill({ kind: 'revenue', key: r.key, title: `Payments in ${monthName(r.key)}`, subtitle: `${paise(r.total)} received.` }))}>
+                onClick={pick(revenue, (r) => openDrill({ kind: 'revenue', key: r.key, title: `Payments in ${monthName(r.key)}`, subtitle: `${paise(r.total)} received.` }))}>
                 <CartesianGrid vertical={false} stroke={C.grid} />
                 <XAxis dataKey="label" {...axisProps} />
                 <YAxis {...axisProps} tickFormatter={(v) => paiseCompact(v)} width={56} />
@@ -166,7 +171,7 @@ export default function Dashboard() {
           <div className="chart-box">
             <ResponsiveContainer>
               <BarChart data={checkins} margin={{ top: 8, right: 4, left: -18, bottom: 0 }} barCategoryGap={3}
-                onClick={pick(checkins, (r) => setDrill({ kind: 'checkins', key: r.key, title: `Check-ins on ${date(r.key, { weekday: 'long', day: 'numeric', month: 'short' })}`, subtitle: `${r.visits} visits, ${r.qualified} counted towards streaks.` }))}>
+                onClick={pick(checkins, (r) => openDrill({ kind: 'checkins', key: r.key, title: `Check-ins on ${date(r.key, { weekday: 'long', day: 'numeric', month: 'short' })}`, subtitle: `${r.visits} visits, ${r.qualified} counted towards streaks.` }))}>
                 <CartesianGrid vertical={false} stroke={C.grid} />
                 <XAxis dataKey="label" {...axisProps} interval={4} />
                 <YAxis {...axisProps} allowDecimals={false} width={44} />
@@ -178,7 +183,7 @@ export default function Dashboard() {
           </div>
         </section>
 
-        <section className="panel chart-panel span-4">
+        <section className={`panel chart-panel span-4${pro ? '' : ' is-locked'}`} onClick={pro ? undefined : () => setUpsell(true)}>
           <div className="panel-head">
             <div>
               <h3>Busiest hours</h3>
@@ -188,7 +193,7 @@ export default function Dashboard() {
           <div className="chart-box">
             <ResponsiveContainer>
               <BarChart data={data.peak_hours} margin={{ top: 8, right: 4, left: -12, bottom: 0 }} barCategoryGap={2}
-                onClick={pick(data.peak_hours, (r) => setDrill({ kind: 'hour', key: r.key, title: `Arrivals around ${r.label}m`, subtitle: 'Last 30 days, newest first.' }))}>
+                onClick={pick(data.peak_hours, (r) => openDrill({ kind: 'hour', key: r.key, title: `Arrivals around ${r.label}m`, subtitle: 'Last 30 days, newest first.' }))}>
                 <XAxis dataKey="label" {...axisProps} interval={2} />
                 <YAxis {...axisProps} allowDecimals={false} width={44} />
                 <Tooltip cursor={{ fill: 'rgba(205,162,227,0.07)' }} content={<Tip rows={(p) => [['Arrivals', p.visits]]} />} />
@@ -203,7 +208,7 @@ export default function Dashboard() {
           </div>
         </section>
 
-        <section className="panel chart-panel span-6">
+        <section className={`panel chart-panel span-6${pro ? '' : ' is-locked'}`} onClick={pro ? undefined : () => setUpsell(true)}>
           <div className="panel-head">
             <div>
               <h3>Members</h3>
@@ -217,7 +222,7 @@ export default function Dashboard() {
           <div className="chart-box">
             <ResponsiveContainer>
               <ComposedChart data={growth} margin={{ top: 8, right: 4, left: -18, bottom: 0 }}
-                onClick={pick(growth, (r) => setDrill({ kind: 'joined', key: r.key, title: `Joined in ${monthName(r.key)}`, subtitle: `${r.joined} new, ${r.active} active at month end.` }))}>
+                onClick={pick(growth, (r) => openDrill({ kind: 'joined', key: r.key, title: `Joined in ${monthName(r.key)}`, subtitle: `${r.joined} new, ${r.active} active at month end.` }))}>
                 <CartesianGrid vertical={false} stroke={C.grid} />
                 <XAxis dataKey="label" {...axisProps} />
                 <YAxis {...axisProps} allowDecimals={false} width={44} />
@@ -229,7 +234,7 @@ export default function Dashboard() {
           </div>
         </section>
 
-        <section className="panel span-3 stack">
+        <section className={`panel span-3 stack${pro ? '' : ' is-locked'}`} onClick={pro ? undefined : () => setUpsell(true)}>
           <div className="panel-head" style={{ marginBottom: 0 }}>
             <div>
               <h3>Plans members are on</h3>
@@ -242,7 +247,7 @@ export default function Dashboard() {
               const max = Math.max(...mix.map((x) => x.members));
               return (
                 <button key={m.key} className="quiet" style={{ display: 'block', textAlign: 'left', padding: '8px 10px', height: 'auto', borderRadius: 12, color: 'var(--text)' }}
-                  onClick={() => setDrill({ kind: 'plan', key: m.key, title: `On the ${m.key} plan`, subtitle: `${m.members} active members.` })}>
+                  onClick={() => openDrill({ kind: 'plan', key: m.key, title: `On the ${m.key} plan`, subtitle: `${m.members} active members.` })}>
                   <span className="row-between"><span>{m.key}</span><span className="num muted">{m.members}</span></span>
                   <span className="meter flat" style={{ marginTop: 6, display: 'block' }}><span style={{ width: `${(m.members / max) * 100}%` }} /></span>
                 </button>
@@ -251,7 +256,7 @@ export default function Dashboard() {
           </div>
         </section>
 
-        <section className="panel span-3 stack">
+        <section className={`panel span-3 stack${pro ? '' : ' is-locked'}`} onClick={pro ? undefined : () => setUpsell(true)}>
           <div className="panel-head" style={{ marginBottom: 0 }}>
             <div>
               <h3>How members paid</h3>
@@ -262,7 +267,7 @@ export default function Dashboard() {
             {data.payment_methods.length === 0 && <p className="muted">No payments yet this month.</p>}
             {data.payment_methods.map((m) => (
               <button key={m.key} className="quiet" style={{ justifyContent: 'space-between', width: '100%', color: 'var(--text)' }}
-                onClick={() => setDrill({ kind: 'method', key: m.key, title: `${METHOD_LABEL[m.key]} payments this month`, subtitle: paise(m.total) })}>
+                onClick={() => openDrill({ kind: 'method', key: m.key, title: `${METHOD_LABEL[m.key]} payments this month`, subtitle: paise(m.total) })}>
                 <span>{METHOD_LABEL[m.key] || m.key}</span>
                 <span className="num"><span className="muted">{Math.round((m.total / totalMethods) * 100)}%</span>&nbsp;&nbsp;{paise(m.total)}</span>
               </button>
@@ -272,6 +277,7 @@ export default function Dashboard() {
       </div>
 
       {drill && <DrillModal drill={drill} onClose={() => setDrill(null)} />}
+      {upsell && <ProLockModal onClose={() => setUpsell(false)} />}
     </>
   );
 }

@@ -14,12 +14,42 @@ from .routers import attendance, auth, billing, coach, coaching, dashboard, gym,
 setup_logging()
 log = logging.getLogger("veltrix")
 
-VERSION = "2.0.0"
+VERSION = "2.1.0"
+
+
+def bootstrap_platform_admin() -> None:
+    """
+    Render's free plan has no Shell, so the first Veltrix team account is created from env vars:
+    PLATFORM_ADMIN_EMAIL and PLATFORM_ADMIN_PASSWORD. It is only created if that email doesn't exist
+    yet; an existing account is never overwritten. Remove both variables after your first sign-in.
+    """
+    import os
+
+    from .db import SessionLocal
+    from .security import hash_secret
+
+    email = os.getenv("PLATFORM_ADMIN_EMAIL", "").strip().lower()
+    password = os.getenv("PLATFORM_ADMIN_PASSWORD", "")
+    if not email or not password:
+        return
+    if len(password) < 12:
+        log.error("PLATFORM_ADMIN_PASSWORD must be at least 12 characters; platform account not created")
+        return
+    with SessionLocal() as db:
+        created = db.execute(
+            text("""insert into platform_admins (email, full_name, password_hash) values (:e, 'Veltrix team', :h)
+                    on conflict (email) do nothing returning id"""),
+            {"e": email, "h": hash_secret(password)},
+        ).first()
+        db.commit()
+    if created:
+        log.warning("created platform admin %s from environment variables; remove PLATFORM_ADMIN_* now", email)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     applied = run_migrations()
+    bootstrap_platform_admin()
     log.info("startup complete (env=%s, migrations applied now: %s)", settings.env, applied or "none")
     yield
 

@@ -10,6 +10,7 @@ from sqlalchemy import text
 
 from ..common import today_for
 from ..db import get_db
+from ..tiers import require_feature
 from ..plan_engine.library import CONDITIONS, DIET_LABELS, GOAL_LABELS, PAINS
 from ..security import MemberUser, User
 from ..services.coaching import autopilot_from_profile, week_start
@@ -121,7 +122,7 @@ def my_plan(user: User = MemberUser, db=Depends(get_db)):
     return {"plan": dict(plan) if plan else None, "pending_review": pending > 0}
 
 
-@router.get("/plan.pdf")
+@router.get("/plan.pdf", dependencies=[Depends(require_feature("plan_pdf"))])
 def my_plan_pdf(user: User = MemberUser, db=Depends(get_db)):
     plan = _current_plan(db, user.id)
     if plan is None:
@@ -132,7 +133,7 @@ def my_plan_pdf(user: User = MemberUser, db=Depends(get_db)):
                     headers={"Content-Disposition": f'inline; filename="my-plan-v{plan["version"]}.pdf"'})
 
 
-@router.get("/checkins")
+@router.get("/checkins", dependencies=[Depends(require_feature("coaching"))])
 def my_checkins(user: User = MemberUser, db=Depends(get_db)):
     rows = db.execute(
         text("""
@@ -144,7 +145,7 @@ def my_checkins(user: User = MemberUser, db=Depends(get_db)):
     return [{**dict(r), "weight_kg": float(r["weight_kg"])} for r in rows]
 
 
-@router.post("/checkins")
+@router.post("/checkins", dependencies=[Depends(require_feature("coaching"))])
 def save_checkin(body: CheckinIn, user: User = MemberUser, db=Depends(get_db)):
     today = today_for(user.timezone)
     week = week_start(body.week_of or today)
@@ -167,7 +168,7 @@ def save_checkin(body: CheckinIn, user: User = MemberUser, db=Depends(get_db)):
     return {"ok": True, "week_of": week.isoformat()}
 
 
-@router.get("/messages")
+@router.get("/messages", dependencies=[Depends(require_feature("coaching"))])
 def my_messages(user: User = MemberUser, db=Depends(get_db)):
     rows = db.execute(
         text("""
@@ -189,7 +190,7 @@ def my_messages(user: User = MemberUser, db=Depends(get_db)):
     return {"coach_name": coach, "messages": [dict(r) for r in reversed(rows)]}
 
 
-@router.post("/messages", status_code=201)
+@router.post("/messages", status_code=201, dependencies=[Depends(require_feature("coaching"))])
 def send_message(body: MessageIn, user: User = MemberUser, db=Depends(get_db)):
     recent = db.execute(
         text("select count(*) from messages where member_id = :u and sender_kind = 'member' and created_at > now() - interval '1 minute'"),
@@ -223,7 +224,7 @@ def member_summary(user: User = MemberUser, db=Depends(get_db)):
     return dict(row)
 
 
-@router.get("/contest")
+@router.get("/contest", dependencies=[Depends(require_feature("contest_prep"))])
 def my_contest(user: User = MemberUser, db=Depends(get_db)):
     row = db.execute(
         text("""select division, show_date, activity, rules_notes, schedule from contest_preps

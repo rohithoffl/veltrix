@@ -1,4 +1,4 @@
-# Render Blueprint: New > Blueprint > connect this repo. Fill the "sync: false" values when prompted.
+# Render Blueprint: New > Blueprint > connect this repo. Fill the "sync: false" values when prompted (see DEPLOY.md).
 services:
   - type: web
     name: veltrix-api
@@ -20,13 +20,19 @@ services:
       - key: SECRET_KEY
         generateValue: true
       - key: DATA_SECRET
-        generateValue: true   # NEVER change or lose this: it unlocks members' phone numbers. Copy it to a password manager.
+        sync: false       # generate it yourself (see DEPLOY.md) and keep it in a password manager. Never change it.
       - key: FRONTEND_ORIGINS
         sync: false       # e.g. https://veltrix.vercel.app
       - key: PUBLIC_APP_URL
         sync: false       # same as the frontend URL; used in join links
-      - key: PLAN_ENGINE
-        value: rules
+      - key: GEMINI_API_KEY
+        sync: false       # free key from aistudio.google.com; leave empty to use the rules engine only
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: PLATFORM_ADMIN_EMAIL
+        sync: false       # your Veltrix team login, created on first start. Delete after first sign-in.
+      - key: PLATFORM_ADMIN_PASSWORD
+        sync: false       # 12+ characters. Delete after first sign-in.
       - key: RAZORPAY_KEY_ID
         sync: false       # leave empty until online payments are switched on
       - key: RAZORPAY_KEY_SECRET

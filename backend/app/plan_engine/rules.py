@@ -236,3 +236,45 @@ def generate(p: dict) -> tuple[dict, list[str]]:
         "disclaimer": DISCLAIMER,
     }
     return plan, flags_for(p)
+
+
+BASIC_ENGINE_NAME = "basic-v1"
+BASIC_DAYS = {
+    2: ["Full body A", "Full body B"],
+    3: ["Full body A", "Full body B", "Full body A"],
+    4: ["Full body A", "Full body B", "Full body A", "Full body B"],
+}
+
+
+def generate_basic(p: dict) -> tuple[dict, list[str]]:
+    """
+    Free tier: the same safe starter template for everyone at a level, 2 to 4 days of full-body training.
+    No calorie targets or meals. Painful joints are still respected, because that's a safety matter.
+    """
+    pains = set(p.get("pains") or [])
+    days_n = min(max(int(p["days_per_week"]), 2), 4)
+    days = []
+    for i, name in enumerate(BASIC_DAYS[days_n]):
+        exercises, used = [], set()
+        for pattern in DAY_TEMPLATES[name][:6]:
+            ex = _pick(pattern, 1, pains, 0, used)
+            if ex is None:
+                continue
+            used.add(ex[0])
+            exercises.append({"name": ex[0], "muscle": ex[1], "equipment": ex[2], "sets": 3, "reps": "10 to 12"})
+        days.append({"title": f"Day {i + 1}: {name}", "exercises": exercises})
+    flags = flags_for(p)
+    note = ("A starter plan: 3 sets of 10 to 12 reps, resting 60 to 90 seconds. Add a little weight when all sets feel "
+            "easy. Walk 7,000+ steps on the other days.")
+    if flags:
+        note += f" You mentioned: {', '.join(flags)}. Talk to a trainer before you start."
+    plan = {
+        "about": f"{days_n} days a week, starter level.",
+        "targets": None,
+        "training": {"split_name": "full body (starter)", "days": days, "note": note, "skipped_patterns": []},
+        "meals": None,
+        "coach_notes": "",
+        "disclaimer": DISCLAIMER,
+        "basic": True,
+    }
+    return plan, flags

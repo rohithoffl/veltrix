@@ -73,12 +73,23 @@ function GymForm({ s }) {
         <label className="check"><input type="checkbox" checked={f.prices_include_gst} onChange={set('prices_include_gst')} />Plan prices already include GST</label>
         <p className="small muted">Invoice numbers look like {f.invoice_prefix || 'VX'}/2026-27/0001 and restart each financial year.</p>
       </div>
-      <div className="stack">
+      <div className="panel row-between" style={{ background: 'var(--bg-deep)' }}>
+        <span>
+          <strong>Your Veltrix plan: {f.effective_tier === 'pro' ? 'Pro' : 'Free'}</strong>
+          <span className="small muted" style={{ display: 'block' }}>
+            {f.effective_tier === 'pro'
+              ? (f.pro_until ? `Pro until ${new Date(`${f.pro_until}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}.` : 'All features included.')
+              : 'Core gym tools and starter workout plans. Contact the Veltrix team to upgrade to Pro.'}
+          </span>
+        </span>
+        <span className={`badge ${f.effective_tier === 'pro' ? 'orchid' : ''}`}>{f.effective_tier === 'pro' ? 'Pro' : 'Free'}</span>
+      </div>
+      {f.effective_tier === 'pro' && <div className="stack">
         <h3>Coaching</h3>
         <label className="check"><input type="checkbox" checked={f.autopilot_plans} onChange={set('autopilot_plans')} />
           <span>Send plans automatically when a member has no health flags<br /><span className="small muted">Plans for members who report pain or a health condition always wait for a coach.</span></span>
         </label>
-      </div>
+      </div>}
       <div className="form-actions"><button disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</button></div>
     </form>
   );

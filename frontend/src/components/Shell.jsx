@@ -4,6 +4,7 @@ import { useAuth } from '../lib/auth';
 import { useApi } from '../lib/useApi';
 import { Icon } from './Icon';
 import { Logo, LogoMark } from './Logo';
+import { ProBadge } from './ProLock';
 import { Avatar, ErrorBoundary, Modal } from './ui';
 
 export const NAV = {
@@ -11,13 +12,13 @@ export const NAV = {
     { to: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
     { to: '/members', label: 'Members', icon: 'members' },
     { to: '/billing', label: 'Billing', icon: 'billing' },
-    { to: '/coaching', label: 'Coaching', icon: 'coach', badge: 'coach' },
+    { to: '/coaching', label: 'Coaching', icon: 'coach', badge: 'coach', pro: 'coaching', showLocked: true },
     { to: '/floor', label: 'Floor', icon: 'floor' },
     { to: '/store', label: 'Store', icon: 'store' },
     { to: '/settings', label: 'Settings', icon: 'settings' },
   ],
   trainer: [
-    { to: '/coaching', label: 'Today', icon: 'coach', badge: 'coach' },
+    { to: '/coaching', label: 'Today', icon: 'coach', badge: 'coach', pro: 'coaching' },
     { to: '/clients', label: 'Clients', icon: 'members' },
     { to: '/shift', label: 'My shift', icon: 'shift' },
     { to: '/account', label: 'Account', icon: 'account' },
@@ -25,8 +26,8 @@ export const NAV = {
   member: [
     { to: '/home', label: 'Home', icon: 'home' },
     { to: '/plan', label: 'My plan', icon: 'plan' },
-    { to: '/progress', label: 'Progress', icon: 'progress' },
-    { to: '/messages', label: 'Messages', icon: 'messages', badge: 'member' },
+    { to: '/progress', label: 'Progress', icon: 'progress', pro: 'coaching' },
+    { to: '/messages', label: 'Messages', icon: 'messages', badge: 'member', pro: 'coaching' },
     { to: '/account', label: 'Account', icon: 'account' },
   ],
   platform: [{ to: '/gyms', label: 'Gyms', icon: 'gyms' }],
@@ -34,9 +35,9 @@ export const NAV = {
 
 const DOCK_LIMIT = 5;
 
-function useBadges(role) {
-  const coach = useApi(role === 'admin' || role === 'trainer' ? '/coach/today' : null, { poll: 60000 });
-  const member = useApi(role === 'member' ? '/coaching/summary' : null, { poll: 30000 });
+function useBadges(role, coaching) {
+  const coach = useApi(coaching && (role === 'admin' || role === 'trainer') ? '/coach/today' : null, { poll: 60000 });
+  const member = useApi(coaching && role === 'member' ? '/coaching/summary' : null, { poll: 30000 });
   return {
     coach: coach.data ? coach.data.kpi.needs_review + coach.data.kpi.unread_messages + coach.data.kpi.checkins_to_answer : 0,
     member: member.data?.unread || 0,
@@ -46,8 +47,11 @@ function useBadges(role) {
 export function Shell() {
   const { me, signOut } = useAuth();
   const role = me.role;
-  const items = NAV[role] || [];
-  const badges = useBadges(role);
+  const features = me.features || [];
+  // Pro items are hidden on Free, except a few owners see with a Pro badge (so they know it exists).
+  const items = (NAV[role] || []).filter((i) => !i.pro || features.includes(i.pro) || i.showLocked);
+  const locked = (i) => i.pro && !features.includes(i.pro);
+  const badges = useBadges(role, features.includes('coaching'));
   const [more, setMore] = useState(false);
   const location = useLocation();
   const dock = items.length > DOCK_LIMIT ? items.slice(0, DOCK_LIMIT - 1) : items;
@@ -65,11 +69,16 @@ export function Shell() {
             <NavLink key={item.to} to={item.to}>
               <Icon name={item.icon} />
               <span>{item.label}</span>
-              {count(item) > 0 && <span className="count">{count(item)}</span>}
+              {locked(item) ? <ProBadge /> : count(item) > 0 && <span className="count">{count(item)}</span>}
             </NavLink>
           ))}
         </nav>
         <div className="sidebar-foot">
+          {me.tier && role !== 'platform' && (
+            <span className={`badge ${me.tier === 'pro' ? 'orchid' : ''}`} style={{ alignSelf: 'flex-start', marginLeft: 8 }}>
+              {me.tier === 'pro' ? 'Veltrix Pro' : 'Veltrix Free'}
+            </span>
+          )}
           <div className="me">
             <Avatar name={me.full_name} size={34} />
             <div className="who">

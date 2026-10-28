@@ -97,10 +97,15 @@ def send_plan(db, tenant_id: str, member_id: str, plan_id: str, sent_by: str | N
 
 def autopilot_from_profile(db, tenant_id: str, member_id: str, today: date) -> dict:
     """Builds a plan from the member's answers. Sent straight away unless there are health flags."""
+    from ..tiers import tier_for
+
     profile = load_profile(db, member_id)
-    plan, flags, engine = plan_engine.generate(profile)
+    tier = tier_for(db, tenant_id)
+    plan, flags, engine = plan_engine.generate(profile, tier)
     autopilot = db.execute(text("select autopilot_plans from tenants where id = :t"), {"t": tenant_id}).scalar()
-    send = bool(autopilot) and not flags
+    # Free gyms have no coach review step, so the basic plan (which already avoids painful joints and
+    # tells the member to speak to a trainer) is always sent.
+    send = True if tier != "pro" else bool(autopilot) and not flags
     result = create_plan(db, tenant_id, member_id, plan, flags, engine=engine, source="autopilot",
                          send=send, sent_by=None, today=today)
     if not send:

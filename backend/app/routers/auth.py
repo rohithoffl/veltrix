@@ -161,9 +161,14 @@ def me(user: User = AnyUser, db=Depends(get_db)):
         """),
         {"u": user.id},
     ).mappings().first()
+    from ..tiers import FEATURES, tier_for
+
+    tier = tier_for(db, user.tenant_id)
     return {
         **dict(row),
         "id": user.id,
+        "tier": tier,
+        "features": sorted(FEATURES[tier]),
         "gym": {"name": user.tenant_name, "code": user.tenant_code, "timezone": user.timezone},
         "payments_enabled": settings.payments_enabled,
     }

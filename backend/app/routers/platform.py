@@ -1,4 +1,6 @@
 """Veltrix's own console: onboard gyms, pause them, see how each one is doing."""
+from datetime import date, timedelta
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import text
@@ -30,18 +32,23 @@ class GymIn(BaseModel):
     owner_email: str = Field(..., max_length=160)
     owner_password: str = Field(..., min_length=8, max_length=72)
     platform_plan: str = Field("trial", max_length=40)
+    tier: str = Field("pro", pattern="^(free|pro)$")
+    pro_days: int | None = Field(14, ge=1, le=1100)  # Pro for this many days (a trial); None = no end date
 
 
 class GymPatch(BaseModel):
     active: bool | None = None
     platform_plan: str | None = Field(None, max_length=40)
     platform_notes: str | None = Field(None, max_length=2000)
+    tier: str | None = Field(None, pattern="^(free|pro)$")
+    pro_until: date | None = None
+    clear_pro_until: bool = False
 
 
 @router.get("/gyms")
 def list_gyms(admin=Platform, db=Depends(get_db)):
     rows = db.execute(text("""
-        select t.id, t.code, t.name, t.active, t.platform_plan, t.platform_notes, t.created_at,
+        select t.id, t.code, t.name, t.active, t.platform_plan, t.tier, t.pro_until, t.platform_notes, t.created_at,
           (select count(*) from users u where u.tenant_id = t.id and u.role = 'member' and u.active) as members,
           (select count(distinct s.user_id) from subscriptions s
              where s.tenant_id = t.id and s.kind = 'membership' and s.status = 'active'
@@ -60,8 +67,11 @@ def create_gym(body: GymIn, admin=Platform, db=Depends(get_db)):
     try:
         with db.begin_nested():
             tenant_id = db.execute(
-                text("insert into tenants (code, name, phone, address, platform_plan) values (:c, :n, :p, :a, :pp) returning id"),
-                {"c": body.code, "n": body.name.strip(), "p": body.phone, "a": body.address, "pp": body.platform_plan},
+                text("""insert into tenants (code, name, phone, address, platform_plan, tier, pro_until)
+                        values (:c, :n, :p, :a, :pp, :tier, :pu) returning id"""),
+                {"c": body.code, "n": body.name.strip(), "p": body.phone, "a": body.address, "pp": body.platform_plan,
+                 "tier": body.tier,
+                 "pu": date.today() + timedelta(days=body.pro_days) if body.tier == "pro" and body.pro_days else None},
             ).scalar()
     except IntegrityError:
         raise HTTPException(409, "That gym code is taken. Pick another.")
@@ -83,6 +93,8 @@ def create_gym(body: GymIn, admin=Platform, db=Depends(get_db)):
 def update_gym(gym_id: str, body: GymPatch, admin=Platform, db=Depends(get_db)):
     gid = parse_uuid(gym_id)
     changes = body.model_dump(exclude_none=True)
+    if changes.pop("clear_pro_until", False):
+        changes["pro_until"] = None
     if not changes:
         raise HTTPException(400, "Nothing to update")
     sets = ", ".join(f"{k} = :{k}" for k in changes)  # keys come from the model, not the request

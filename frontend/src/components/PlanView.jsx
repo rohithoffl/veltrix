@@ -75,7 +75,7 @@ export function PlanView({ data }) {
         <div className="alert info"><span><strong>From your coach:</strong> {data.coach_notes}</span></div>
       )}
       {data.about && <p className="muted">{data.about}</p>}
-      <div className="stack"><h3>Daily targets</h3><Targets t={data.targets} /></div>
+      {data.targets && <div className="stack"><h3>Daily targets</h3><Targets t={data.targets} /></div>}
       <Training training={data.training} />
       <Meals meals={data.meals} />
       {data.disclaimer && <p className="tiny faint">{data.disclaimer}</p>}

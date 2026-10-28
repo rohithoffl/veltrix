@@ -62,8 +62,8 @@ def main() -> None:
         raise SystemExit(f"A gym with code '{args.code}' already exists. Pick another --code, or add --reset to rebuild a demo gym.")
 
     t = str(db.execute(text("""
-        insert into tenants (code, name, phone, address, gstin, invoice_prefix, platform_plan)
-        values (:c, :n, '+91 80 4123 9876', '2nd Floor, 14 MG Road, Indiranagar, Bengaluru 560038', '29AAGCI1234K1Z5', 'ITF', 'demo')
+        insert into tenants (code, name, phone, address, gstin, invoice_prefix, platform_plan, tier)
+        values (:c, :n, '+91 80 4123 9876', '2nd Floor, 14 MG Road, Indiranagar, Bengaluru 560038', '29AAGCI1234K1Z5', 'ITF', 'demo', 'pro')
         returning id
     """), {"c": args.code, "n": args.name}).scalar())
     db.execute(text("insert into gym_locations values (:t, 'Iron Temple, Indiranagar', 12.9784, 77.6408, 80)"), {"t": t})
@@ -153,6 +153,7 @@ def main() -> None:
         select 1 from subscriptions where user_id = :u and kind = 'membership' and :d between starts_on and ends_on
     """), {"u": m["id"], "d": today}).first()]
 
+    visit_rows, workout_rows, store_rows = [], [], []
     # Attendance for the last 60 days: morning and evening peaks, weekdays busier.
     for m in active:
         habit = rnd.uniform(0.25, 0.85)
@@ -174,14 +175,9 @@ def main() -> None:
             left = None if inside_now else entered + timedelta(minutes=stay)
             app_min = min(stay, rnd.randint(10, 60))
             qualified = app_min >= 15 and rnd.random() < 0.8
-            db.execute(text("""
-                insert into attendance_sessions (tenant_id, user_id, session_date, entered_at, last_seen_at, left_at, app_seconds, qualified)
-                values (:t, :u, :d, :e, :ls, :l, :a, :q)
-            """), {"t": t, "u": m["id"], "d": d, "e": entered, "ls": left or datetime.now(IST), "l": left, "a": app_min * 60, "q": qualified})
+            visit_rows.append({"t": t, "u": m["id"], "d": d, "e": entered, "ls": left or datetime.now(IST), "l": left, "a": app_min * 60, "q": qualified})
             for _ in range(rnd.randint(2, 5) if qualified else rnd.randint(0, 2)):
-                db.execute(text("""insert into workout_logs (tenant_id, user_id, session_date, kind, minutes, created_at)
-                                   values (:t, :u, :d, :k, :mi, :c)"""),
-                           {"t": t, "u": m["id"], "d": d, "k": rnd.choice(["strength", "strength", "cardio", "hiit"]), "mi": rnd.randint(8, 25), "c": entered})
+                workout_rows.append({"t": t, "u": m["id"], "d": d, "k": rnd.choice(["strength", "strength", "cardio", "hiit"]), "mi": rnd.randint(8, 25), "c": entered})
             if qualified:
                 streak = streak + 1 if last_q == d - timedelta(days=1) else 1
                 longest = max(longest, streak)
@@ -189,6 +185,16 @@ def main() -> None:
         if last_q:
             db.execute(text("""insert into member_streaks values (:u, :t, :c, :l, :d)"""),
                        {"u": m["id"], "t": t, "c": streak, "l": longest, "d": last_q})
+
+    # Sent in batches: one round trip per few hundred rows instead of one per row (matters over the internet).
+    if visit_rows:
+        db.execute(text("""
+            insert into attendance_sessions (tenant_id, user_id, session_date, entered_at, last_seen_at, left_at, app_seconds, qualified)
+            values (:t, :u, :d, :e, :ls, :l, :a, :q)
+        """), visit_rows)
+    if workout_rows:
+        db.execute(text("""insert into workout_logs (tenant_id, user_id, session_date, kind, minutes, created_at)
+                           values (:t, :u, :d, :k, :mi, :c)"""), workout_rows)
 
     # Trainer shifts for the last 30 days, one trainer on shift now.
     for idx, tr in enumerate(trainers):
@@ -217,12 +223,14 @@ def main() -> None:
             when = at(d, rnd.choice([7, 8, 9, 19, 20]), rnd.randint(0, 59))
             if when > datetime.now(IST):
                 continue
-            db.execute(text("""
-                insert into payments (tenant_id, user_id, purpose, method, status, amount_paise, items, description,
-                                      razorpay_order_id, razorpay_payment_id, created_at, paid_at)
-                values (:t, :u, 'fridge', 'razorpay', 'paid', :a, cast(:i as jsonb), 'Fridge store', :o, :p, :w, :w)
-            """), {"t": t, "u": m["id"], "a": total * 100, "i": json.dumps(lines), "o": f"order_demo_{rnd.getrandbits(40):x}",
-                   "p": f"pay_demo_{rnd.getrandbits(40):x}", "w": when})
+            store_rows.append({"t": t, "u": m["id"], "a": total * 100, "i": json.dumps(lines), "o": f"order_demo_{rnd.getrandbits(40):x}",
+                               "p": f"pay_demo_{rnd.getrandbits(40):x}", "w": when})
+    if store_rows:
+        db.execute(text("""
+            insert into payments (tenant_id, user_id, purpose, method, status, amount_paise, items, description,
+                                  razorpay_order_id, razorpay_payment_id, created_at, paid_at)
+            values (:t, :u, 'fridge', 'razorpay', 'paid', :a, cast(:i as jsonb), 'Fridge store', :o, :p, :w, :w)
+        """), store_rows)
 
     # Coaching: assign clients, profiles, plans, check-ins and messages.
     coached = rnd.sample(active, min(24, len(active)))

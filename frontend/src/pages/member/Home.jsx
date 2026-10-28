@@ -7,6 +7,7 @@ import { useAuth } from '../../lib/auth';
 import { date, time } from '../../lib/format';
 import { getPosition } from '../../lib/geo';
 import { useApi } from '../../lib/useApi';
+import { useFeature } from '../../lib/auth';
 
 const HEARTBEAT = 60000;
 const DAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -16,7 +17,8 @@ export default function Home() {
   const toast = useToast();
   const att = useApi('/attendance/me');
   const bill = useApi('/billing/me');
-  const sum = useApi('/coaching/summary');
+  const coaching = useFeature('coaching');
+  const sum = useApi(coaching ? '/coaching/summary' : null);
   const [busy, setBusy] = useState(false);
   const [w, setW] = useState({ kind: 'strength', minutes: 20 });
   const s = att.data;
@@ -146,12 +148,12 @@ export default function Home() {
       <div className="grid-2">
         <Link to="/plan" className="panel" style={{ color: 'inherit', textDecoration: 'none' }}>
           <h3>My plan</h3>
-          <p className="small muted" style={{ marginTop: 6 }}>{sum.data?.has_plan ? 'Your training split, daily targets and meals.' : 'Your coach is preparing your plan.'}</p>
+          <p className="small muted" style={{ marginTop: 6 }}>{!coaching ? 'Your starter workout plan.' : sum.data?.has_plan ? 'Your training split, daily targets and meals.' : 'Your coach is preparing your plan.'}</p>
         </Link>
-        <Link to="/progress" className="panel" style={{ color: 'inherit', textDecoration: 'none' }}>
+        {coaching && <Link to="/progress" className="panel" style={{ color: 'inherit', textDecoration: 'none' }}>
           <h3>Weekly check-in</h3>
           <p className="small muted" style={{ marginTop: 6 }}>{sum.data?.checked_in_this_week ? 'Done for this week. Your coach can see it.' : 'Takes 20 seconds: weight, workouts and a note for your coach.'}</p>
-        </Link>
+        </Link>}
         <Link to="/shop" className="panel" style={{ color: 'inherit', textDecoration: 'none' }}>
           <h3>Fridge store</h3>
           <p className="small muted" style={{ marginTop: 6 }}>Shakes, drinks and snacks from the gym fridge.</p>

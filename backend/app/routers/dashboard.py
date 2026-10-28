@@ -7,6 +7,7 @@ from sqlalchemy import text
 
 from ..common import today_for
 from ..db import get_db
+from ..tiers import require_feature
 from ..security import AdminUser, User
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
@@ -145,7 +146,7 @@ def overview(user: User = AdminUser, db=Depends(get_db)):
 Drill = Literal["revenue", "checkins", "joined", "active", "plan", "hour", "method", "expiring", "lapsed", "inside"]
 
 
-@router.get("/drill/{kind}")
+@router.get("/drill/{kind}", dependencies=[Depends(require_feature("analytics"))])
 def drill(kind: Drill, key: str = Query("", max_length=80), user: User = AdminUser, db=Depends(get_db)):
     """Rows behind a chart point or KPI tile."""
     t, tz = user.tenant_id, user.timezone

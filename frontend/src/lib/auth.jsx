@@ -77,3 +77,9 @@ export function AuthProvider({ children }) {
 export function useAuth() {
   return useContext(AuthContext);
 }
+
+/** True when the signed-in person's gym tier includes `feature` (see backend app/tiers.py). */
+export function useFeature(feature) {
+  const ctx = useContext(AuthContext);
+  return Boolean(ctx?.me?.features?.includes(feature));
+}

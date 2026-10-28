@@ -28,6 +28,22 @@ veltrix/
 
 Members join themselves from the gym's link (`/join/<gym-code>`) or are added at the front desk.
 
+## Free and Pro
+
+Each gym is on a tier you set in the platform console (Gyms → click a gym). New gyms default to a 14-day
+Pro trial and drop to Free automatically when it ends. The server enforces it (`app/tiers.py`).
+
+| | Free | Pro |
+|---|---|---|
+| Members, renewals, WhatsApp reminders, payments, GST invoices | ✓ | ✓ |
+| Check-ins, streaks, trainer shifts, store, PT session logs | ✓ | ✓ |
+| Dashboard numbers, revenue and check-in charts | ✓ | ✓ |
+| Workout plan | Starter template | Personalised (Gemini AI, or rules if AI unavailable) with calorie and protein targets |
+| Indian meal plans, plan PDF | | ✓ |
+| Coach review, weekly check-ins, chat, coach Today | | ✓ |
+| Contest prep | | ✓ |
+| All dashboard charts, click-through details, CSV export | | ✓ |
+
 ## Run it locally
 
 Needs Python 3.12, Node 20 and PostgreSQL 16.
@@ -76,8 +92,10 @@ streak anti-cheat rules, shifts, coaching and the dashboard. CI runs it on every
 - **Streaks:** app time is measured by the server between heartbeats (capped at 2 minutes each), so it
   can't be inflated. Logged workout minutes can't exceed time since check-in, and workouts under 5 minutes
   don't count.
-- **Plans:** the rule engine builds training and Indian meal plans. Any pain or health condition holds the
-  plan for a coach to review. Set `PLAN_ENGINE=ai` later once an AI engine is added.
+- **Plans:** Free gyms get a starter template. Pro gyms get Gemini plans when `GEMINI_API_KEY` is set: the
+  calorie and protein numbers come from the rules engine, Gemini picks exercises and meals, and its answer
+  is checked (day count, diet rules, calorie totals). Any failure, timeout or rate limit falls back to the
+  rules engine. Pain or a health condition holds a Pro plan for a coach. Only the anonymous profile is sent.
 - **Online payments:** confirmed only by the signed Razorpay webhook. If stock ran out, the payment is
   refunded automatically.
 
