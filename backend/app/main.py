@@ -14,7 +14,7 @@ from .routers import attendance, auth, billing, coach, coaching, dashboard, gym,
 setup_logging()
 log = logging.getLogger("veltrix")
 
-VERSION = "2.1.0"
+VERSION = "2.2.0"
 
 
 def bootstrap_platform_admin() -> None:

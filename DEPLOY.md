@@ -1,6 +1,6 @@
 # Taking Veltrix live (free tiers, step by step)
 
-Budget about 2 hours the first time. Do the parts in order; each one ends with a check so you know it
+Budget about 3 hours the first time, including WhatsApp. Do the parts in order; each one ends with a check so you know it
 worked before moving on. Everything here is free. Upgrades come after the client's advance payment
 (last section).
 
@@ -17,7 +17,24 @@ Members' phones / owner's laptop
           │  stores data in             │  asks for plans          │  takes payments
           ▼                             ▼                          ▼
   Supabase (PostgreSQL)          Google Gemini (free key)    Razorpay (test mode)
+
+  GitHub Actions ── every 10 min: keeps Render awake ── daily 10:00 IST: WhatsApp renewal reminders
+                                                                   │
+                                                                   ▼
+                                                     Meta WhatsApp Cloud API (free test number)
 ```
+
+**Accounts you need** (all free; tick them off as you go)
+
+| Site | Used for | Part |
+|---|---|---|
+| github.com | your code, CI tests, the scheduled jobs | 2, 11 |
+| supabase.com | the database | 3 |
+| aistudio.google.com | free Gemini key for AI plans | 4 |
+| render.com | the backend API | 5 |
+| vercel.com | the app people open | 6 |
+| dashboard.razorpay.com | online payments, test mode | 9 |
+| developers.facebook.com (needs a Facebook login) | WhatsApp messages | 10 |
 
 You do **not** need ngrok. Render gives the backend a public HTTPS address, which is all Razorpay's
 webhook needs. ngrok is only for testing webhooks against your own laptop.
@@ -61,8 +78,8 @@ You'll use your laptop for two things: pushing code to GitHub and loading the de
    py -3.12 --version
    ```
 
-5. Generate two secrets. Run this **twice** and save each result in a password manager (Bitwarden,
-   Google Password Manager, etc.), labelled `SECRET_KEY` and `DATA_SECRET`:
+5. Generate three secrets. Run this **three times** and save each result in a password manager (Bitwarden,
+   Google Password Manager, etc.), labelled `DATA_SECRET`, `JOBS_SECRET` and `RAZORPAY_WEBHOOK_SECRET`:
 
    ```powershell
    py -3.12 -c "import secrets; print(secrets.token_urlsafe(48))"
@@ -73,7 +90,8 @@ You'll use your laptop for two things: pushing code to GitHub and loading the de
 
 6. Also decide your Veltrix team login: an email and a password of 12+ characters. Save it too.
 
-✅ Check: both commands print versions, and you have 3 things saved (SECRET_KEY, DATA_SECRET, team login).
+✅ Check: both commands print versions, and you have 4 things saved (DATA_SECRET, JOBS_SECRET,
+RAZORPAY_WEBHOOK_SECRET, team login). `SECRET_KEY` is made by Render for you.
 
 ---
 
@@ -154,6 +172,8 @@ Good to know about the free key:
    | `FRONTEND_ORIGINS` | `https://example.vercel.app` for now (fixed in Part 7) |
    | `PUBLIC_APP_URL` | same as above for now |
    | `GEMINI_API_KEY` | from Part 4 |
+   | `JOBS_SECRET` | from Part 1 |
+   | `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TOKEN` | leave empty for now (Part 10) |
    | `PLATFORM_ADMIN_EMAIL` | your team login email |
    | `PLATFORM_ADMIN_PASSWORD` | your team login password (12+ characters) |
    | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | leave empty for now (Part 9) |
@@ -213,10 +233,12 @@ pip install -r requirements.txt
 
 $env:DATABASE_URL = "<your Supabase URI from Part 3>"
 $env:DATA_SECRET  = "<the SAME DATA_SECRET you gave Render>"
-python -m scripts.seed_demo --code demo --owner-email owner@demo.in --owner-password "<pick a demo password>"
+python -m scripts.seed_demo --code demo --owner-email owner@demo.in --owner-password "<pick a demo password>" --member-phone "<YOUR mobile number>"
 ```
 
-It takes about a minute and prints the sign-in details. Save them.
+It takes about a minute and prints the sign-in details. Save them. The demo member (Priya Iyer) gets
+**your** number and PIN `2580`, so you can sign in as her on your phone and receive her WhatsApp messages.
+The other 140 demo members have made-up numbers and never get WhatsApp messages.
 
 > `DATA_SECRET` must be exactly the same as on Render, or the demo members' phone numbers won't match
 > and they can't sign in.
@@ -224,7 +246,7 @@ It takes about a minute and prints the sign-in details. Save them.
 Refresh it the day before every demo (so the dates are current):
 
 ```powershell
-python -m scripts.seed_demo --code demo --reset --owner-email owner@demo.in --owner-password "<same password>"
+python -m scripts.seed_demo --code demo --reset --owner-email owner@demo.in --owner-password "<same password>" --member-phone "<YOUR mobile number>"
 ```
 
 `--reset` only ever deletes gyms marked as demos, never a real gym.
@@ -248,7 +270,7 @@ Test mode moves no real money, and needs no KYC.
 4. Render → **Environment** → set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`
    → **Save**.
 
-✅ Check (after the redeploy): sign in as the demo member (`APP_URL/g/demo`, phone `9812377788`, PIN
+✅ Check (after the redeploy): sign in as the demo member (`APP_URL/g/demo`, your mobile number, PIN
 `2580`) → **Account** → **Pay** on a plan. In the Razorpay window choose **UPI** and enter
 `success@razorpay`. Within a few seconds the membership date moves and a new invoice appears.
 In Razorpay → **Webhooks** → your webhook, the delivery shows **200**.
@@ -258,7 +280,7 @@ webhook in live mode, and swap the three values on Render. Nothing in the code c
 
 ---
 
-## Part 10. Check the AI (5 min)
+## Part 9b. Check the AI (5 min)
 
 1. Sign in to the demo gym as a member: on a phone open `APP_URL/join/demo`, create an account and answer
    the questions. You get a plan within a few seconds.
@@ -270,7 +292,7 @@ To test it from your laptop instead (same PowerShell window as Part 8):
 
 ```powershell
 $env:GEMINI_API_KEY = "<your key>"
-$env:GEMINI_MODEL   = "gemini-3.5-flash-lite"
+$env:GEMINI_MODEL   = "gemini-3.5-flash-lite,gemini-3.1-flash-lite"
 python -m scripts.check_gemini
 ```
 
@@ -278,22 +300,111 @@ It prints `Engine used: gemini:...` when the AI works.
 
 ---
 
-## Part 11. Keep the free servers awake (5 min)
+## Part 10. WhatsApp messages (40 min, plus up to a day for template approval)
 
-Render's free plan sleeps after 15 idle minutes (the next visitor waits about 50 seconds). Supabase's
-free plan pauses after a week without activity. A small GitHub job pings the backend every 10 minutes
-from early morning to past midnight.
+What members get (Pro gyms only, and only members who ticked "Send me … on WhatsApp"):
+- a **welcome** message when they join from the link or are added at the desk,
+- a **renewal reminder** a set number of days (default 7) before their membership ends, sent once, every
+  morning at 10:00 IST.
 
-1. GitHub repo → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**:
-   name `BACKEND_URL`, value your `BACKEND_URL`.
-2. **Actions** tab → **Keep alive** → **Run workflow**.
+You'll use Meta's **free test number**. It costs nothing and sends real WhatsApp messages, but only to
+a short list of numbers you verify (Meta currently allows up to 5). That's perfect for the demo. Sending
+to every member needs a real number, which comes after the advance payment (last section).
 
-✅ Check: the run goes green. GitHub sometimes delays scheduled runs, so still open the app 2 minutes
-before any demo.
+### 10a. Create the Meta app and get the test number
+
+1. developers.facebook.com → log in with Facebook → **My Apps** → **Create App**.
+   - App name: `Veltrix`. Contact email: yours.
+   - Use case: **Connect with customers through WhatsApp** (wording can vary; pick the WhatsApp one).
+   - Business portfolio: **Create a business portfolio** named `Veltrix` if you don't have one.
+   - **Create app**.
+2. In the app, open **WhatsApp** → **API Setup**.
+   - **From**: Meta shows a test number (starts `+1 555…`). Under it, copy the **Phone number ID** (a
+     long number). Save it as `WHATSAPP_PHONE_NUMBER_ID`. (Not the phone number itself.)
+   - **To**: click **Manage phone number list** → add your own mobile number → enter the code WhatsApp
+     sends you. Add the client's number too if they'll watch the demo on their phone.
+   - Click **Send message**. A "Hello World" message should arrive on your WhatsApp. ✅ Meta works.
+
+### 10b. A permanent access token
+
+The token on the API Setup page expires in a day. Make one that doesn't:
+
+1. business.facebook.com → **Settings** (gear) → **Users** → **System users** → **Add**.
+   Name `veltrix-server`, role **Admin** → **Create system user**.
+2. With it selected: **Assign assets** → **Apps** → `Veltrix` → **Full control** → **Assign**.
+   Then **Assign assets** → **WhatsApp accounts** → the test account → **Full control** → **Assign**.
+3. **Generate new token** → app `Veltrix` → expiry **Never** → tick `whatsapp_business_messaging` and
+   `whatsapp_business_management` → **Generate**. Copy it **now** (it's shown once). Save it as
+   `WHATSAPP_TOKEN`.
+
+### 10c. Create the two message templates
+
+WhatsApp only lets a business start a conversation with a pre-approved template.
+
+business.facebook.com → **WhatsApp Manager** → **Message templates** → **Create template**. Make sure the
+account at the top is the **test** WhatsApp account from 10a.
+
+**Template 1**
+- Category: **Utility**. Name: `veltrix_welcome`. Language: **English**.
+- Body (copy exactly, including the numbered variables):
+
+  ```
+  Hi {{1}}, your membership account at {{2}} is ready. Your member ID is {{3}}. Sign in any time to check in, see your plan and track your streak: {{4}}
+  ```
+- Samples for the variables: `Priya`, `Iron Temple Fitness`, `C042`, `https://veltrix-app.vercel.app/g/demo`
+- **Submit**.
+
+**Template 2**
+- Category: **Utility**. Name: `veltrix_renewal`. Language: **English**.
+- Body:
+
+  ```
+  Hi {{1}}, your {{2}} membership ends on {{3}}. Renew at the front desk or in the app to keep training without a break.
+  ```
+- Samples: `Priya`, `Iron Temple Fitness`, `12 Nov 2026`
+- **Submit**.
+
+Approval usually takes minutes, sometimes up to a day. Don't add offers or discounts to these texts:
+promotional wording turns them into "Marketing" templates, which cost more and can be rejected.
+If you picked **English (US)** instead of **English**, set `WA_TEMPLATE_LANG` to `en_US` on Render.
+
+### 10d. Connect it to Veltrix
+
+1. Render → **Environment** → set `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_TOKEN` → **Save**.
+2. After the redeploy: sign in to the demo gym as the owner → **Settings → WhatsApp**. It shows
+   **Connected**. Enter your mobile number under **Send a test message** → **Send test**.
+
+✅ Check: the welcome message arrives on your WhatsApp. If it fails, the error under **Recent messages**
+says what to fix (most often: number not on the test list, or template not approved yet).
+
+The daily reminders are switched on in Part 11.
 
 ---
 
-## Part 12. Onboard the client's gym (10 min)
+## Part 11. Scheduled jobs: keep the servers awake, send reminders (5 min)
+
+Two small GitHub jobs are already in the code:
+- **Keep alive** pings the backend every 10 minutes from early morning to past midnight, because Render's
+  free plan sleeps after 15 idle minutes (the next visitor waits about 50 seconds) and Supabase's free
+  plan pauses after a week without activity.
+- **Daily jobs** runs at 10:00 IST and sends the WhatsApp renewal reminders.
+
+1. GitHub repo → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**, twice:
+   - `BACKEND_URL` = your `BACKEND_URL`
+   - `JOBS_SECRET` = the same `JOBS_SECRET` you gave Render
+2. **Actions** tab → **Keep alive** → **Run workflow**. Then **Daily jobs** → **Run workflow**.
+
+✅ Check: both runs go green. Open the **Daily jobs** run → **Send renewal reminders** step: it prints
+something like `{"gyms":1,"sent":0,...}`.
+
+To see a reminder on your phone: as the owner, record a **Monthly** payment for the demo member Priya
+with **Starts on** set so it ends within 7 days, then run **Daily jobs** again.
+
+GitHub sometimes delays scheduled runs by a few minutes, so still open the app 2 minutes before any demo.
+
+---
+
+## Part 12. Onboard the client's gym (20 min)
 
 1. `APP_URL/platform/login` → **Onboard a gym**:
    - Gym name, a short **gym code** (e.g. `irontemple`; it goes into their links),
@@ -303,7 +414,13 @@ before any demo.
 3. With the owner (or on their behalf), do their first-day setup:
    - **Settings → Location**: stand in the middle of the gym floor → **Use my location** → **Save**.
    - **Settings → Gym and GST**: address, phone, GSTIN (leave empty if not registered).
-   - **Settings → Plans and prices**: edit the starter plans to their real prices.
+   - **Settings → Packages**: edit the starter packages to their real ones. For "12 months + 2 months
+     free": Length 12 **Months**, Free months 2. For "9 months + 1 free": Length 9, Free months 1. Add
+     benefits members should see (guest passes, locker, diet consultation).
+   - **Settings → Offers**: add any running promotion, e.g. "Diwali offer", Gives **Extra months free** 1,
+     Ends on the last day. Leave packages unticked to apply it to every membership. Offers end on their own.
+   - **Settings → WhatsApp**: welcome and reminders are on by default for Pro gyms; set how many days
+     before the end date to remind.
    - **Settings → Team**: add trainers.
    - **Settings → Join link**: share it on the gym's WhatsApp group, or print the QR code.
 
@@ -325,11 +442,16 @@ Pro screens just lock until they upgrade again.
 
 **Suggested flow (15 minutes)**
 1. Sign-in screen, then the owner dashboard. Click a revenue bar, then a member in the list.
-2. **Members → Renewal reminders** → the WhatsApp button.
-3. **Record payment** (UPI) → open the GST invoice PDF.
-4. On a phone: join from the link → questions → the AI plan with Indian meals → check in.
-5. Trainer sign-in → **Today** → review a flagged plan → edit → send. Reply to a message.
-6. Your platform console: show how you switch a gym between Free and Pro. This is how you'll sell it.
+2. **Settings → Packages** ("12 months + 2 free", "9 months + 1 free") and **Offers** (Diwali).
+3. **Record payment** for Priya → pick "9 months + 1 free" → tap the Diwali offer → show the end date
+   update → save → open the GST invoice PDF.
+4. **Settings → WhatsApp** → **Send test** to your own phone and show the message arriving.
+5. On a second phone: join from the link (tick WhatsApp updates; use a number on your test list that
+   isn't Priya's) → the welcome
+   message arrives → questions → the AI plan with Indian meals → check in.
+6. Trainer sign-in → **Today** → review a flagged plan → edit → send. Reply to a message.
+7. Your platform console: switch the demo gym to **Free** and show the locked Pro screens, then back to
+   **Pro**. This is how you'll sell it.
 
 ---
 
@@ -345,6 +467,10 @@ Pro screens just lock until they upgrade again.
 | Check-in says "you are X m from the gym" | Re-set the gym location standing inside; raise the radius to 80 to 100 m. |
 | Payment done but membership not updated | Razorpay → Webhooks → deliveries. Not 200: check the URL and that the secret matches Render. |
 | Supabase "project paused" | Supabase → Restore project. Check the keep-alive secret (Part 11). |
+| WhatsApp test says the number isn't on the allowed list | Meta → API Setup → **To** → Manage phone number list → add and verify it. |
+| WhatsApp says the template doesn't exist | Template still in review, or the name/language differs. Names must be exactly `veltrix_welcome` / `veltrix_renewal`. |
+| WhatsApp says the token expired | You used the temporary token. Make the permanent System User token (Part 10b). |
+| No renewal reminders | Gym is Free, reminders off in Settings → WhatsApp, member didn't opt in, or the **Daily jobs** run failed (check `JOBS_SECRET` matches on GitHub and Render). |
 
 For any bug: tell me what you clicked, what you expected, and send a screenshot plus the Render log lines.
 I'll fix it in the code and tell you exactly which files to replace and push.
@@ -359,7 +485,23 @@ I'll fix it in the code and tell you exactly which files to replace and push.
 | Supabase **Pro** | Daily backups with 7-day restore, no pausing | $25 / month |
 | Gemini **paid tier** | Higher limits; requests not used for Google's training | pay per use, small |
 | Razorpay **live keys** | Real payments (Part 9, last paragraph) | 2% per transaction |
+| WhatsApp **real number** | Message every member, not just 5 test numbers (see below) | about ₹0.12 per utility message + GST |
 | Custom domain | e.g. `app.veltrix.in`; then update `FRONTEND_ORIGINS` and `PUBLIC_APP_URL` | domain fee |
 
 After that, rotate the database password once: Supabase → **Project Settings** → **Database** → **Reset
 database password**, then update `DATABASE_URL` on Render.
+
+### WhatsApp with a real number (after the advance)
+
+1. Get a phone number that is **not** registered on WhatsApp (a new SIM, or remove WhatsApp from an old one).
+2. Meta app → **WhatsApp → API Setup** → **Add phone number** → display name **Veltrix** (or the gym's name)
+   → verify the number by SMS.
+3. Business Settings → **Business info** → start **Business verification** (needs company documents,
+   such as your company's registration). Without it, Meta limits how many people you can message a day.
+4. WhatsApp Manager → **Payment settings** → add a payment method. Meta charges per delivered message
+   (utility messages in India are about ₹0.115 each, plus GST, at the time of writing).
+5. Create the same two templates on the new account, give the system user access to it, and put the new
+   **Phone number ID** in `WHATSAPP_PHONE_NUMBER_ID` on Render.
+
+A gym that wants messages to come from its own number can do steps 1 to 5 itself and paste its Phone number
+ID and token in **Settings → WhatsApp → Use your gym's own WhatsApp number**.

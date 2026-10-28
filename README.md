@@ -1,6 +1,6 @@
 # Veltrix
 
-Gym management for Indian gyms: memberships and renewals, GST invoices, geofenced check-ins and streaks,
+Gym management for Indian gyms: packages and offers, memberships and renewals, GST invoices, WhatsApp welcome and renewal reminders, geofenced check-ins and streaks,
 trainer shifts, a fridge store, and coaching (plans, weekly check-ins, chat), with an owner dashboard.
 
 ```
@@ -96,6 +96,12 @@ streak anti-cheat rules, shifts, coaching and the dashboard. CI runs it on every
   calorie and protein numbers come from the rules engine, Gemini picks exercises and meals, and its answer
   is checked (day count, diet rules, calorie totals). Any failure, timeout or rate limit falls back to the
   rules engine. Pain or a health condition holds a Pro plan for a coach. Only the anonymous profile is sent.
+- **Packages and offers:** packages last calendar months (or days) and can include free months and
+  benefits. One time-limited offer (extra months/days, % or ₹ off) can apply per payment. What was sold is
+  frozen on the payment, so ending an offer never changes past sales.
+- **WhatsApp (Pro):** approved templates through Meta's Cloud API: welcome on joining, and one reminder
+  per membership end date, sent by the daily GitHub job (`/jobs/daily`, protected by `JOBS_SECRET`).
+  Only members who opted in are messaged; every attempt is logged.
 - **Online payments:** confirmed only by the signed Razorpay webhook. If stock ran out, the payment is
   refunded automatically.
 
