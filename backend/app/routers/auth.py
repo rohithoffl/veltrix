@@ -1,6 +1,6 @@
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
@@ -13,6 +13,7 @@ from ..security import (
     hash_secret, record_attempt, verify_secret,
 )
 from ..services.people import create_person, validate_password, validate_pin
+from ..services.whatsapp import send_welcome_background
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -55,6 +56,7 @@ class JoinIn(GymCode):
     pin: str = Field(..., max_length=10)
     pin_again: str = Field(..., max_length=10)
     consent: bool
+    whatsapp_opt_in: bool = True
 
 
 class ChangeSecretIn(BaseModel):
@@ -119,7 +121,7 @@ def member_login(body: MemberLoginIn, request: Request, db=Depends(get_db)):
 
 
 @router.post("/join", status_code=201)
-def join(body: JoinIn, request: Request, db=Depends(get_db)):
+def join(body: JoinIn, request: Request, background: BackgroundTasks, db=Depends(get_db)):
     """A member creates their own account from the gym's join link."""
     tenant = _tenant_by_code(db, body.gym_code)
     if tenant is None or not tenant["active"]:
@@ -141,6 +143,7 @@ def join(body: JoinIn, request: Request, db=Depends(get_db)):
 
     person = create_person(
         db, str(tenant["id"]), role="member", full_name=body.first_name, phone10=phone, secret=body.pin, consent=True,
+        whatsapp_opt_in=body.whatsapp_opt_in,
     )
     db.execute(text("insert into login_attempts (key, ip, success) values (:k, :ip, true)"), {"k": f"join|{ip}", "ip": ip})
     audit(db, tenant["id"], person["id"], "member.joined", person["member_code"])
@@ -148,6 +151,7 @@ def join(body: JoinIn, request: Request, db=Depends(get_db)):
     user = db.execute(
         text("select id, tenant_id, role, token_version from users where id = :u"), {"u": person["id"]}
     ).mappings().first()
+    background.add_task(send_welcome_background, str(tenant["id"]), person["id"])
     return _issue(user, "member")
 
 
@@ -155,7 +159,7 @@ def join(body: JoinIn, request: Request, db=Depends(get_db)):
 def me(user: User = AnyUser, db=Depends(get_db)):
     row = db.execute(
         text("""
-            select u.full_name, u.email, u.role, u.member_code, u.phone_last4, u.secret_kind,
+            select u.full_name, u.email, u.role, u.member_code, u.phone_last4, u.secret_kind, u.whatsapp_opt_in,
                    exists(select 1 from member_profiles p where p.user_id = u.id) as has_profile
             from users u where u.id = :u
         """),
@@ -196,6 +200,19 @@ def change_secret(body: ChangeSecretIn, user: User = AnyUser, db=Depends(get_db)
     db.commit()
     # Other devices are signed out; this one gets a fresh token.
     return _issue(updated, updated["role"])
+
+
+class WhatsAppPrefIn(BaseModel):
+    opt_in: bool
+
+
+@router.put("/me/whatsapp")
+def set_whatsapp(body: WhatsAppPrefIn, user: User = AnyUser, db=Depends(get_db)):
+    """Members choose whether the gym may send them membership updates on WhatsApp."""
+    db.execute(text("update users set whatsapp_opt_in = :w where id = :u and phone_hash is not null"), {"w": body.opt_in, "u": user.id})
+    audit(db, user.tenant_id, user.id, "member.whatsapp_opt_in", user.id, {"opt_in": body.opt_in})
+    db.commit()
+    return {"ok": True}
 
 
 @router.post("/sign-out-everywhere")

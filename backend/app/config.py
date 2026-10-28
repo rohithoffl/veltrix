@@ -40,6 +40,13 @@ class Settings:
     gemini_timeout_seconds: int
     log_json: bool
     public_app_url: str
+    whatsapp_phone_number_id: str
+    whatsapp_token: str
+    whatsapp_api_version: str
+    wa_template_welcome: str
+    wa_template_renewal: str
+    wa_template_lang: str
+    jobs_secret: str
 
     # Attendance and streak rules
     ping_cap_seconds: int = 120
@@ -97,10 +104,17 @@ def load_settings() -> Settings:
         razorpay_webhook_secret=os.getenv("RAZORPAY_WEBHOOK_SECRET", ""),
         plan_engine=os.getenv("PLAN_ENGINE", "rules").strip().lower(),
         gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
-        gemini_model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip(),
+        gemini_model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite,gemini-3.1-flash-lite").strip(),
         gemini_timeout_seconds=int(os.getenv("GEMINI_TIMEOUT_SECONDS", "40")),
         log_json=_bool("LOG_JSON", env == "production"),
         public_app_url=os.getenv("PUBLIC_APP_URL", origins[0] if origins else "").rstrip("/"),
+        whatsapp_phone_number_id=os.getenv("WHATSAPP_PHONE_NUMBER_ID", "").strip(),
+        whatsapp_token=os.getenv("WHATSAPP_TOKEN", "").strip(),
+        whatsapp_api_version=os.getenv("WHATSAPP_API_VERSION", "v23.0").strip(),
+        wa_template_welcome=os.getenv("WA_TEMPLATE_WELCOME", "veltrix_welcome").strip(),
+        wa_template_renewal=os.getenv("WA_TEMPLATE_RENEWAL", "veltrix_renewal").strip(),
+        wa_template_lang=os.getenv("WA_TEMPLATE_LANG", "en").strip(),
+        jobs_secret=os.getenv("JOBS_SECRET", "").strip(),
     )
 
 

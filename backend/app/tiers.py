@@ -16,6 +16,7 @@ FEATURES = {
         "coaching",        # coach review/edit, weekly check-ins, chat, coach Today view
         "contest_prep",
         "analytics",       # all dashboard charts, drill-downs and CSV export
+        "whatsapp",        # automatic WhatsApp welcome and renewal reminders
     },
 }
 

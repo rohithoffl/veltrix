@@ -118,25 +118,37 @@ def generate(p: dict) -> tuple[dict, list[str], str] | None:
     if not settings.gemini_api_key:
         return None
     t = rules.targets(p)
-    try:
-        resp = requests.post(
-            API.format(model=settings.gemini_model),
-            headers={"x-goog-api-key": settings.gemini_api_key, "content-type": "application/json"},
-            json={
-                "contents": [{"role": "user", "parts": [{"text": _prompt(p, t)}]}],
-                "generationConfig": {"responseMimeType": "application/json", "temperature": 0.6, "maxOutputTokens": 4096},
-            },
-            timeout=settings.gemini_timeout_seconds,
-        )
-        if resp.status_code == 429:
-            log.warning("gemini rate limit reached; using rules engine")
+    # GEMINI_MODEL may list several models, comma-separated: if Google retires one (404), the next is tried.
+    models = [m.strip() for m in settings.gemini_model.split(",") if m.strip()]
+    plan, used = None, None
+    for model in models:
+        try:
+            resp = requests.post(
+                API.format(model=model),
+                headers={"x-goog-api-key": settings.gemini_api_key, "content-type": "application/json"},
+                json={
+                    "contents": [{"role": "user", "parts": [{"text": _prompt(p, t)}]}],
+                    "generationConfig": {"responseMimeType": "application/json", "temperature": 0.6, "maxOutputTokens": 4096},
+                },
+                timeout=settings.gemini_timeout_seconds,
+            )
+            if resp.status_code == 404:
+                log.warning("gemini model %s not found; trying the next one", model)
+                continue
+            if resp.status_code == 429:
+                log.warning("gemini rate limit reached on %s; using rules engine", model)
+                return None
+            resp.raise_for_status()
+            text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+            plan = AIPlan.model_validate(json.loads(text))
+            _check(plan, p, t)
+            used = model
+            break
+        except (requests.RequestException, KeyError, IndexError, ValueError, ValidationError) as e:
+            log.warning("gemini plan rejected (%s): %s; using rules engine", type(e).__name__, str(e)[:200])
             return None
-        resp.raise_for_status()
-        text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
-        plan = AIPlan.model_validate(json.loads(text))
-        _check(plan, p, t)
-    except (requests.RequestException, KeyError, IndexError, ValueError, ValidationError) as e:
-        log.warning("gemini plan rejected (%s): %s; using rules engine", type(e).__name__, str(e)[:200])
+    if plan is None:
+        log.warning("no Gemini model in GEMINI_MODEL is available (%s); using rules engine", settings.gemini_model)
         return None
 
     base, flags = rules.generate(p)
@@ -152,4 +164,4 @@ def generate(p: dict) -> tuple[dict, list[str], str] | None:
         "meals": {"diet_label": DIET_LABELS[p["diet"]], "meals": meals, "kcal": kcal, "protein_g": prot, "note": note},
         "ai": True,
     }
-    return data, flags, f"gemini:{settings.gemini_model}"
+    return data, flags, f"gemini:{used}"

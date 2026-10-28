@@ -28,7 +28,7 @@ services:
       - key: GEMINI_API_KEY
         sync: false       # free key from aistudio.google.com; leave empty to use the rules engine only
       - key: GEMINI_MODEL
-        value: gemini-3.5-flash-lite
+        value: gemini-3.5-flash-lite,gemini-3.1-flash-lite   # tried in order; a retired model falls through to the next
       - key: PLATFORM_ADMIN_EMAIL
         sync: false       # your Veltrix team login, created on first start. Delete after first sign-in.
       - key: PLATFORM_ADMIN_PASSWORD
@@ -39,3 +39,15 @@ services:
         sync: false
       - key: RAZORPAY_WEBHOOK_SECRET
         sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false       # Meta > WhatsApp > API Setup > Phone number ID (Veltrix's shared sending number)
+      - key: WHATSAPP_TOKEN
+        sync: false       # permanent System User token from Meta Business Settings
+      - key: WA_TEMPLATE_WELCOME
+        value: veltrix_welcome
+      - key: WA_TEMPLATE_RENEWAL
+        value: veltrix_renewal
+      - key: WA_TEMPLATE_LANG
+        value: en
+      - key: JOBS_SECRET
+        sync: false       # random string; the same value goes in the GitHub secret JOBS_SECRET

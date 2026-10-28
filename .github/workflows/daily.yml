@@ -1,0 +1,17 @@
+# Sends WhatsApp renewal reminders once a day at 10:00 IST.
+# Needs two repository secrets: BACKEND_URL and JOBS_SECRET (the same value as JOBS_SECRET on Render).
+name: Daily jobs
+on:
+  schedule:
+    - cron: "30 4 * * *"   # 04:30 UTC = 10:00 IST
+  workflow_dispatch:
+
+jobs:
+  daily:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake the API (free plan sleeps)
+        run: curl -fsS --max-time 120 --retry 3 --retry-delay 20 "${{ secrets.BACKEND_URL }}/ready"
+      - name: Send renewal reminders
+        run: |
+          curl -fsS --max-time 120 -X POST -H "X-Job-Secret: ${{ secrets.JOBS_SECRET }}" "${{ secrets.BACKEND_URL }}/jobs/daily"

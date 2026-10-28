@@ -49,6 +49,9 @@ alter table tenants add column wa_renewal_days integer not null default 7 check 
 alter table tenants add column wa_phone_number_id text not null default '';
 alter table tenants add column wa_token_enc text not null default '';
 
+-- Meta requires opt-in. Members agree when joining (or at the desk) and can turn it off in Account.
+alter table users add column whatsapp_opt_in boolean not null default false;
+
 create table notifications (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null references tenants(id) on delete cascade,

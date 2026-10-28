@@ -4,7 +4,7 @@ from datetime import date, timedelta
 from typing import Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
@@ -13,6 +13,7 @@ from ..db import get_db
 from ..security import AdminUser, User, hash_secret
 from ..services.billing import get_plan, membership_status, record_offline_payment
 from ..services.people import create_person, full_phone, masked_phone
+from ..services.whatsapp import send_welcome_background
 
 router = APIRouter(tags=["members"])
 
@@ -29,6 +30,7 @@ class MemberIn(BaseModel):
     amount_inr: int | None = Field(None, ge=0)
     reference: str = Field("", max_length=120)
     offer_id: str | None = None
+    whatsapp_opt_in: bool = True
 
 
 class StaffIn(BaseModel):
@@ -120,12 +122,12 @@ def list_members(
 
 
 @router.post("/members", status_code=201)
-def add_member(body: MemberIn, user: User = AdminUser, db=Depends(get_db)):
+def add_member(body: MemberIn, background: BackgroundTasks, user: User = AdminUser, db=Depends(get_db)):
     """Front-desk sign-up. If no PIN is given, one is generated and shown once to hand to the member."""
     phone = normalise_phone(body.phone)
     pin = body.pin or _random_pin()
     person = create_person(db, user.tenant_id, role="member", full_name=body.full_name, phone10=phone,
-                           secret=pin, joined_on=body.joined_on)
+                           secret=pin, joined_on=body.joined_on, whatsapp_opt_in=body.whatsapp_opt_in)
     result = {**person, "pin": None if body.pin else pin}
     if body.plan_id:
         if body.method is None:
@@ -138,6 +140,7 @@ def add_member(body: MemberIn, user: User = AdminUser, db=Depends(get_db)):
         )
     audit(db, user.tenant_id, user.id, "member.created", person["member_code"])
     db.commit()
+    background.add_task(send_welcome_background, user.tenant_id, person["id"])
     return result
 
 
@@ -146,7 +149,7 @@ def member_detail(member_id: str, user: User = AdminUser, db=Depends(get_db)):
     mid = parse_uuid(member_id)
     row = db.execute(
         text("""
-            select u.id, u.member_code, u.full_name, u.phone_enc, u.active, u.joined_on, u.last_login_at, u.consent_at,
+            select u.id, u.member_code, u.full_name, u.phone_enc, u.active, u.joined_on, u.last_login_at, u.consent_at, u.whatsapp_opt_in,
                    ca.trainer_id as coach_id, tr.full_name as coach_name,
                    ms.current_streak, ms.longest_streak, ms.last_qualified_on
             from users u

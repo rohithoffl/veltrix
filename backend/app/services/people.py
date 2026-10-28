@@ -47,6 +47,7 @@ def create_person(
     secret: str,
     consent: bool = False,
     joined_on=None,
+    whatsapp_opt_in: bool = False,
 ) -> dict:
     """Members sign in with phone + PIN. Staff sign in with email + password."""
     if role == "member":
@@ -66,10 +67,10 @@ def create_person(
             row = db.execute(
                 text("""
                     insert into users (tenant_id, role, member_code, full_name, email, phone_hash, phone_enc,
-                                       phone_last4, secret_hash, secret_kind, consent_at, joined_on)
+                                       phone_last4, secret_hash, secret_kind, consent_at, joined_on, whatsapp_opt_in)
                     values (:t, :r, :mc, :n, :e, :ph, :pe, :p4, :sh, :sk,
                             case when :c then now() else null end,
-                            coalesce(:j, (select (now() at time zone timezone)::date from tenants where id = :t)))
+                            coalesce(:j, (select (now() at time zone timezone)::date from tenants where id = :t)), :wa)
                     returning id, member_code
                 """),
                 {
@@ -85,6 +86,7 @@ def create_person(
                     "sk": kind,
                     "c": consent,
                     "j": joined_on,
+                    "wa": bool(whatsapp_opt_in and phone10),
                 },
             ).mappings().first()
     except IntegrityError:

@@ -165,3 +165,18 @@ def test_free_tier_never_calls_gemini(monkeypatch, with_key):
     called = []
     monkeypatch.setattr(gemini.requests, "post", lambda *a, **k: called.append(1))
     assert plan_engine.generate(P, "free")[2] == "basic-v1" and not called
+
+
+def test_gemini_skips_a_retired_model(monkeypatch, with_key):
+    import dataclasses
+
+    calls = []
+
+    def fake_post(url, **kw):
+        calls.append(url)
+        return FakeResp({}, status=404) if "old-model" in url else FakeResp(_ai_answer())
+
+    monkeypatch.setattr(gemini, "settings", dataclasses.replace(gemini.settings, gemini_model="old-model, gemini-new"))
+    monkeypatch.setattr(gemini.requests, "post", fake_post)
+    plan, flags, engine = plan_engine.generate(P, "pro")
+    assert engine == "gemini:gemini-new" and len(calls) == 2

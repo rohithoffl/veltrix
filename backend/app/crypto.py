@@ -31,3 +31,16 @@ def decrypt_phone(token: str | None) -> str | None:
         return _fernet.decrypt(token.encode()).decode()
     except InvalidToken:
         return None
+
+
+def encrypt_text(value: str) -> str:
+    return _fernet.encrypt(value.encode()).decode() if value else ""
+
+
+def decrypt_text(token: str | None) -> str:
+    if not token:
+        return ""
+    try:
+        return _fernet.decrypt(token.encode()).decode()
+    except InvalidToken:
+        return ""
