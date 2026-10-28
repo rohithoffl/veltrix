@@ -14,12 +14,13 @@ from ..services.people import create_person
 router = APIRouter(prefix="/platform", tags=["platform"])
 Platform = Depends(current_platform_admin)
 
+# Starter packages for a new gym: (name, kind, months, price, sort, bonus_months, benefits). The owner edits them.
 DEFAULT_PLANS = [
-    ("Monthly", "membership", 30, 1500, 1),
-    ("Quarterly", "membership", 90, 4000, 2),
-    ("Half-yearly", "membership", 180, 7500, 3),
-    ("Annual", "membership", 365, 13000, 4),
-    ("PT: 12 sessions / month", "pt", 30, 6000, 5),
+    ("Monthly", "membership", 1, 1500, 1, 0, []),
+    ("Quarterly", "membership", 3, 4000, 2, 0, []),
+    ("Half-yearly", "membership", 6, 7500, 3, 0, ["1 free diet consultation"]),
+    ("Annual", "membership", 12, 13000, 4, 1, ["1 month free", "2 guest passes"]),
+    ("PT: 12 sessions / month", "pt", 1, 6000, 5, 0, ["12 one-to-one sessions"]),
 ]
 
 
@@ -78,11 +79,12 @@ def create_gym(body: GymIn, admin=Platform, db=Depends(get_db)):
     tenant_id = str(tenant_id)
     owner = create_person(db, tenant_id, role="admin", full_name=body.owner_name, email=body.owner_email,
                           secret=body.owner_password)
-    for name, kind, days, price, sort in DEFAULT_PLANS:
+    for name, kind, months, price, sort, bonus, benefits in DEFAULT_PLANS:
         db.execute(
-            text("""insert into membership_plans (tenant_id, name, kind, duration_days, price_inr, sort)
-                    values (:t, :n, :k, :d, :p, :s)"""),
-            {"t": tenant_id, "n": name, "k": kind, "d": days, "p": price, "s": sort},
+            text("""insert into membership_plans (tenant_id, name, kind, duration_days, duration_months, price_inr, sort,
+                                                  bonus_months, benefits)
+                    values (:t, :n, :k, :d, :m, :p, :s, :b, :bf)"""),
+            {"t": tenant_id, "n": name, "k": kind, "d": months * 30, "m": months, "p": price, "s": sort, "b": bonus, "bf": benefits},
         )
     audit(db, tenant_id, None, "platform.gym_created", body.code, {"by": admin.email})
     db.commit()

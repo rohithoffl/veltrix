@@ -32,7 +32,10 @@ def test_front_desk_signup_with_payment_creates_subscription_and_invoice(client,
     body = r.json()
     assert len(body["pin"]) == 4  # generated, shown once
     sub = body["payment"]["subscription"]
-    assert (date.fromisoformat(sub["ends_on"]) - date.fromisoformat(sub["starts_on"])).days == 89
+    from app.services.offers import add_months
+
+    start = date.fromisoformat(sub["starts_on"])
+    assert date.fromisoformat(sub["ends_on"]) == add_months(start, 3) - timedelta(days=1)
     assert body["payment"]["invoice"]["number"].startswith("VX/")
     detail = client.get(f"/members/{body['id']}", headers=auth(gym.owner)).json()
     assert detail["status"]["membership"]["active"] is True

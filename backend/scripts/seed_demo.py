@@ -17,9 +17,9 @@ from sqlalchemy import text
 from app.crypto import encrypt_phone, phone_hash
 from app.db import SessionLocal, run_migrations
 from app.plan_engine import generate
-from app.routers.platform import DEFAULT_PLANS
 from app.security import hash_secret
 from app.services.billing import issue_invoice
+from app.services.offers import bonus_text, period_end, plan_length
 from app.services.coaching import create_plan, week_start
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -68,12 +68,26 @@ def main() -> None:
     """), {"c": args.code, "n": args.name}).scalar())
     db.execute(text("insert into gym_locations values (:t, 'Iron Temple, Indiranagar', 12.9784, 77.6408, 80)"), {"t": t})
 
+    # The demo gym shows off packages: "9 months + 1 free" and "12 months + 2 free", plus benefits.
+    demo_plans = [
+        ("Monthly", "membership", 1, 1500, 1, 0, []),
+        ("Quarterly", "membership", 3, 4000, 2, 0, ["1 free body composition scan"]),
+        ("9 months + 1 free", "membership", 9, 10500, 3, 1, ["1 month free", "Free diet consultation"]),
+        ("Annual + 2 months free", "membership", 12, 13000, 4, 2, ["2 months free", "4 guest passes", "Free locker"]),
+        ("PT: 12 sessions / month", "pt", 1, 6000, 5, 0, ["12 one-to-one sessions", "Monthly progress review"]),
+    ]
     plans = {}
-    for name, kind, days, price, sort in DEFAULT_PLANS:
+    for name, kind, months, price, sort, bonus, benefits in demo_plans:
         plans[name] = dict(db.execute(text("""
-            insert into membership_plans (tenant_id, name, kind, duration_days, price_inr, sort)
-            values (:t, :n, :k, :d, :p, :s) returning id, name, kind, duration_days, price_inr
-        """), {"t": t, "n": name, "k": kind, "d": days, "p": price, "s": sort}).mappings().first())
+            insert into membership_plans (tenant_id, name, kind, duration_days, duration_months, price_inr, sort, bonus_months, benefits)
+            values (:t, :n, :k, :d, :m, :p, :s, :b, :bf)
+            returning id, name, kind, duration_days, duration_months, bonus_months, bonus_days, price_inr
+        """), {"t": t, "n": name, "k": kind, "d": months * 30, "m": months, "p": price, "s": sort, "b": bonus, "bf": benefits}).mappings().first())
+    db.execute(text("""
+        insert into offers (tenant_id, name, description, kind, value, plan_ids, valid_from, valid_until)
+        values (:t, 'Diwali offer', 'Join or renew before the offer ends', 'bonus_months', 1, '{}', :f, :u),
+               (:t, 'Student discount', 'Show a valid college ID at the desk', 'percent_off', 15, '{}', null, null)
+    """), {"t": t, "f": today - timedelta(days=10), "u": today + timedelta(days=18)})
 
     def person(role, name, email=None, phone=None, secret="", joined=None, code=None):
         return str(db.execute(text("""
@@ -120,10 +134,10 @@ def main() -> None:
         start = m["joined"]
         loyalty = rnd.random()
         while start <= today:
-            plan = rnd.choices(["Monthly", "Quarterly", "Half-yearly", "Annual"], weights=[50, 28, 12, 10])[0]
+            plan = rnd.choices(["Monthly", "Quarterly", "9 months + 1 free", "Annual + 2 months free"], weights=[50, 28, 12, 10])[0]
             p = plans[plan]
             events.append((start, m, p))
-            end = start + timedelta(days=p["duration_days"] - 1)
+            end = period_end(start, p, p["bonus_months"])
             if rnd.random() < 0.18:
                 events.append((start + timedelta(days=rnd.randint(0, 5)), m, plans["PT: 12 sessions / month"]))
             # Most renew on time, some lapse for good.
@@ -141,12 +155,14 @@ def main() -> None:
                                   recorded_by, created_at, paid_at)
             values (:t, :u, :pu, :me, 'paid', :a, :pl, :de, :by, :at, :at) returning id
         """), {"t": t, "u": m["id"], "pu": p["kind"], "me": rnd.choices(["upi", "cash", "card", "bank"], weights=[58, 25, 14, 3])[0],
-               "a": price * 100, "pl": p["id"], "de": f"{p['name']} ({p['duration_days']} days)", "by": owner, "at": paid_at}).scalar())
+               "a": price * 100, "pl": p["id"], "de": f"{p['name']} ({plan_length(p)})", "by": owner, "at": paid_at}).scalar())
         db.execute(text("""
-            insert into subscriptions (tenant_id, user_id, plan_id, plan_name, kind, starts_on, ends_on, price_inr, payment_id, created_at)
-            values (:t, :u, :p, :n, :k, :s, :e, :pr, :pay, :at)
+            insert into subscriptions (tenant_id, user_id, plan_id, plan_name, kind, starts_on, ends_on, price_inr, payment_id,
+                                       created_at, bonus_label)
+            values (:t, :u, :p, :n, :k, :s, :e, :pr, :pay, :at, :bl)
         """), {"t": t, "u": m["id"], "p": p["id"], "n": p["name"], "k": p["kind"], "s": d,
-               "e": d + timedelta(days=p["duration_days"] - 1), "pr": price, "pay": pay, "at": paid_at})
+               "e": period_end(d, p, p["bonus_months"]), "pr": price, "pay": pay, "at": paid_at,
+               "bl": bonus_text(p["bonus_months"], 0)})
         issue_invoice(db, t, pay)
 
     active = [m for m in members if db.execute(text("""
@@ -276,7 +292,7 @@ def main() -> None:
     db.execute(text("update tenants set next_member_no = :n where id = :t"), {"n": args.members + 2, "t": t})
     pay = str(db.execute(text("""
         insert into payments (tenant_id, user_id, purpose, method, status, amount_paise, plan_id, description, recorded_by, paid_at, created_at)
-        values (:t, :u, 'membership', 'upi', 'paid', 400000, :p, 'Quarterly (90 days)', :by, :at, :at) returning id
+        values (:t, :u, 'membership', 'upi', 'paid', 400000, :p, 'Quarterly (3 months)', :by, :at, :at) returning id
     """), {"t": t, "u": demo, "p": plans["Quarterly"]["id"], "by": owner, "at": at(today - timedelta(days=50), 8)}).scalar())
     db.execute(text("""insert into subscriptions (tenant_id, user_id, plan_id, plan_name, kind, starts_on, ends_on, price_inr, payment_id)
                        values (:t, :u, :p, 'Quarterly', 'membership', :s, :e, 4000, :pay)"""),

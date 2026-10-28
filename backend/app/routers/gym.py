@@ -1,11 +1,15 @@
 """Gym settings: business details, GST, geofence, membership plans."""
+from datetime import date
+from typing import Literal
 from zoneinfo import available_timezones
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text
 
-from ..common import GeoIn, audit, parse_uuid
+from ..common import GeoIn, audit, parse_uuid, today_for
+from ..services.billing import get_plan
+from ..services.offers import bonus_text, offer_text, offers_for, period_end, plan_length, public_offer, quote, validate_offer_payload
 from ..config import settings
 from ..db import get_db
 from ..tiers import effective_tier
@@ -48,10 +52,45 @@ class LocationIn(GeoIn):
 class PlanIn(BaseModel):
     name: str = Field(..., min_length=1, max_length=80)
     kind: str = Field(..., pattern="^(membership|pt)$")
-    duration_days: int = Field(..., ge=1, le=1100)
+    duration_unit: Literal["months", "days"] = "months"
+    duration_value: int = Field(..., ge=1, le=1100)
+    bonus_months: int = Field(0, ge=0, le=24)
+    bonus_days: int = Field(0, ge=0, le=365)
     price_inr: int = Field(..., ge=0, le=1_000_000)
+    benefits: list[str] = Field(default_factory=list, max_length=8)
+    description: str = Field("", max_length=300)
     active: bool = True
     sort: int = 0
+
+    @field_validator("benefits")
+    @classmethod
+    def _benefits(cls, v):
+        out = [b.strip() for b in v if b and b.strip()]
+        if any(len(b) > 80 for b in out):
+            raise ValueError("Each benefit must be 80 characters or fewer")
+        return out
+
+    def row(self) -> dict:
+        if self.duration_unit == "months" and self.duration_value > 36:
+            raise HTTPException(422, "A plan can be at most 36 months")
+        months = self.duration_value if self.duration_unit == "months" else None
+        days = self.duration_value * 30 if months else self.duration_value
+        return {
+            "name": self.name.strip(), "kind": self.kind, "duration_days": days, "duration_months": months,
+            "bonus_months": self.bonus_months, "bonus_days": self.bonus_days, "price_inr": self.price_inr,
+            "benefits": self.benefits, "description": self.description.strip(), "active": self.active, "sort": self.sort,
+        }
+
+
+class OfferIn(BaseModel):
+    name: str = Field(..., min_length=2, max_length=60)
+    description: str = Field("", max_length=300)
+    kind: Literal["bonus_months", "bonus_days", "percent_off", "flat_off"]
+    value: int = Field(..., ge=1, le=100_000)
+    plan_ids: list[str] = Field(default_factory=list, max_length=20)
+    valid_from: date | None = None
+    valid_until: date | None = None
+    active: bool = True
 
 
 @router.get("/settings")
@@ -112,28 +151,64 @@ def put_location(body: LocationIn, user: User = AdminUser, db=Depends(get_db)):
 
 # ---------------------------------------------------------------- plans
 
-@router.get("/plans")
-def list_plans(include_inactive: bool = False, user: User = AnyUser, db=Depends(get_db)):
-    show_all = include_inactive and user.role == "admin"
+PLAN_COLUMNS = """id, name, kind, duration_days, duration_months, bonus_months, bonus_days, benefits, description,
+                  price_inr, active, sort"""
+
+
+def _plan_out(r) -> dict:
+    d = dict(r)
+    d["duration_unit"] = "months" if d["duration_months"] else "days"
+    d["duration_value"] = d["duration_months"] or d["duration_days"]
+    d["length"] = plan_length(d)
+    d["bonus"] = bonus_text(d["bonus_months"], d["bonus_days"])
+    d["benefits"] = list(d["benefits"] or [])
+    return d
+
+
+def plans_with_offers(db, tenant_id: str, today, include_inactive: bool = False) -> list[dict]:
     rows = db.execute(
         text(f"""
-            select id, name, kind, duration_days, price_inr, active, sort
-            from membership_plans where tenant_id = :t {'' if show_all else 'and active'}
+            select {PLAN_COLUMNS} from membership_plans where tenant_id = :t {'' if include_inactive else 'and active'}
             order by kind, sort, duration_days
         """),
-        {"t": user.tenant_id},
+        {"t": tenant_id},
     ).mappings().all()
-    return [dict(r) for r in rows]
+    out = []
+    for r in rows:
+        p = _plan_out(r)
+        p["offers"] = []
+        for o in offers_for(db, tenant_id, p, today):
+            q = quote(db, tenant_id, p, str(o["id"]), today)
+            p["offers"].append({**public_offer(o), "price_inr": q["price_inr"],
+                                "bonus_months": q["bonus_months"], "bonus_days": q["bonus_days"]})
+        out.append(p)
+    return out
+
+
+@router.get("/plans")
+def list_plans(include_inactive: bool = False, user: User = AnyUser, db=Depends(get_db)):
+    return plans_with_offers(db, user.tenant_id, today_for(user.timezone), include_inactive and user.role == "admin")
+
+
+@router.get("/plans/{plan_id}/quote")
+def plan_quote(plan_id: str, offer_id: str | None = None, user: User = AnyUser, db=Depends(get_db)):
+    """Price, free time and end date for a plan, with an optional offer, if bought today."""
+    plan = get_plan(db, user.tenant_id, parse_uuid(plan_id))
+    today = today_for(user.timezone)
+    q = quote(db, user.tenant_id, plan, parse_uuid(offer_id) if offer_id else None, today)
+    return {**q, "ends_on_if_started_today": period_end(today, plan, q["bonus_months"], q["bonus_days"]).isoformat()}
 
 
 @router.post("/plans", status_code=201)
 def create_plan(body: PlanIn, user: User = AdminUser, db=Depends(get_db)):
     pid = db.execute(
         text("""
-            insert into membership_plans (tenant_id, name, kind, duration_days, price_inr, active, sort)
-            values (:t, :name, :kind, :duration_days, :price_inr, :active, :sort) returning id
+            insert into membership_plans (tenant_id, name, kind, duration_days, duration_months, bonus_months,
+                                          bonus_days, price_inr, benefits, description, active, sort)
+            values (:t, :name, :kind, :duration_days, :duration_months, :bonus_months, :bonus_days, :price_inr,
+                    :benefits, :description, :active, :sort) returning id
         """),
-        {**body.model_dump(), "t": user.tenant_id},
+        {**body.row(), "t": user.tenant_id},
     ).scalar()
     audit(db, user.tenant_id, user.id, "plan.created", str(pid), body.model_dump())
     db.commit()
@@ -146,13 +221,94 @@ def update_plan(plan_id: str, body: PlanIn, user: User = AdminUser, db=Depends(g
     found = db.execute(
         text("""
             update membership_plans set name = :name, kind = :kind, duration_days = :duration_days,
-              price_inr = :price_inr, active = :active, sort = :sort
+              duration_months = :duration_months, bonus_months = :bonus_months, bonus_days = :bonus_days,
+              price_inr = :price_inr, benefits = :benefits, description = :description, active = :active, sort = :sort
             where id = :id and tenant_id = :t returning id
         """),
-        {**body.model_dump(), "id": pid, "t": user.tenant_id},
+        {**body.row(), "id": pid, "t": user.tenant_id},
     ).first()
     if found is None:
         raise HTTPException(404, "Plan not found")
     audit(db, user.tenant_id, user.id, "plan.updated", pid, body.model_dump())
+    db.commit()
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- offers
+
+def _offer_row(body: OfferIn, db, tenant_id: str) -> dict:
+    d = body.model_dump()
+    validate_offer_payload(d)
+    ids = [parse_uuid(x) for x in d["plan_ids"]]
+    if ids:
+        found = db.execute(
+            text("select count(*) from membership_plans where tenant_id = :t and id = any(cast(:ids as uuid[]))"),
+            {"t": tenant_id, "ids": ids},
+        ).scalar()
+        if found != len(set(ids)):
+            raise HTTPException(422, "One of the chosen plans doesn't exist")
+    d["plan_ids"] = ids
+    d["name"] = d["name"].strip()
+    return d
+
+
+@router.get("/offers")
+def list_offers(user: User = AdminUser, db=Depends(get_db)):
+    today = today_for(user.timezone)
+    rows = db.execute(
+        text("""
+            select o.*, (select count(*) from payments p where p.offer_id = o.id and p.status = 'paid') as times_used
+            from offers o where o.tenant_id = :t order by o.active desc, o.created_at desc
+        """),
+        {"t": user.tenant_id},
+    ).mappings().all()
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["plan_ids"] = [str(x) for x in d["plan_ids"]]
+        d["label"] = offer_text(d)
+        if not d["active"]:
+            d["state"] = "paused"
+        elif d["valid_until"] and d["valid_until"] < today:
+            d["state"] = "ended"
+        elif d["valid_from"] and d["valid_from"] > today:
+            d["state"] = "scheduled"
+        else:
+            d["state"] = "live"
+        out.append(d)
+    return out
+
+
+@router.post("/offers", status_code=201)
+def create_offer(body: OfferIn, user: User = AdminUser, db=Depends(get_db)):
+    d = _offer_row(body, db, user.tenant_id)
+    oid = db.execute(
+        text("""
+            insert into offers (tenant_id, name, description, kind, value, plan_ids, valid_from, valid_until, active)
+            values (:t, :name, :description, :kind, :value, cast(:plan_ids as uuid[]), :valid_from, :valid_until, :active)
+            returning id
+        """),
+        {**d, "t": user.tenant_id},
+    ).scalar()
+    audit(db, user.tenant_id, user.id, "offer.created", str(oid), body.model_dump())
+    db.commit()
+    return {"id": str(oid)}
+
+
+@router.put("/offers/{offer_id}")
+def update_offer(offer_id: str, body: OfferIn, user: User = AdminUser, db=Depends(get_db)):
+    oid = parse_uuid(offer_id)
+    d = _offer_row(body, db, user.tenant_id)
+    found = db.execute(
+        text("""
+            update offers set name = :name, description = :description, kind = :kind, value = :value,
+              plan_ids = cast(:plan_ids as uuid[]), valid_from = :valid_from, valid_until = :valid_until, active = :active
+            where id = :id and tenant_id = :t returning id
+        """),
+        {**d, "id": oid, "t": user.tenant_id},
+    ).first()
+    if found is None:
+        raise HTTPException(404, "Offer not found")
+    audit(db, user.tenant_id, user.id, "offer.updated", oid, body.model_dump())
     db.commit()
     return {"ok": True}

@@ -14,6 +14,7 @@ from fastapi import HTTPException
 from sqlalchemy import text
 
 from ..common import today_for
+from .offers import bonus_text, period_end, quote
 
 
 def financial_year(d: date) -> str:
@@ -47,7 +48,8 @@ def charge_for(price_inr: int, tax: dict) -> dict:
 def get_plan(db, tenant_id: str, plan_id: str, *, active_only: bool = True) -> dict:
     plan = db.execute(
         text("""
-            select id, name, kind, duration_days, price_inr, active
+            select id, name, kind, duration_days, duration_months, bonus_months, bonus_days, benefits,
+                   description, price_inr, active
             from membership_plans where id = :p and tenant_id = :t
         """),
         {"p": plan_id, "t": tenant_id},
@@ -72,19 +74,23 @@ def next_start(db, user_id: str, kind: str, today: date) -> date:
 
 
 def add_subscription(db, tenant_id: str, user_id: str, plan: dict, payment_id: str | None,
-                     price_inr: int, starts_on: date | None, today: date) -> dict:
+                     price_inr: int, starts_on: date | None, today: date, q: dict | None = None) -> dict:
+    """`q` is the quote (bonus months/days, offer) used for the sale; None means the plan as it stands."""
+    q = q or {"bonus_months": plan.get("bonus_months") or 0, "bonus_days": plan.get("bonus_days") or 0,
+              "bonus_label": bonus_text(plan.get("bonus_months") or 0, plan.get("bonus_days") or 0), "offer_id": None}
     # Lock the member row so two renewals can't compute the same start date.
     db.execute(text("select id from users where id = :u for update"), {"u": user_id})
     start = starts_on or next_start(db, user_id, plan["kind"], today)
-    end = start + timedelta(days=plan["duration_days"] - 1)
+    end = period_end(start, plan, q["bonus_months"], q["bonus_days"])
     row = db.execute(
         text("""
-            insert into subscriptions (tenant_id, user_id, plan_id, plan_name, kind, starts_on, ends_on, price_inr, payment_id)
-            values (:t, :u, :p, :n, :k, :s, :e, :pr, :pay)
+            insert into subscriptions (tenant_id, user_id, plan_id, plan_name, kind, starts_on, ends_on, price_inr,
+                                       payment_id, bonus_label, offer_id)
+            values (:t, :u, :p, :n, :k, :s, :e, :pr, :pay, :bl, :o)
             returning id, starts_on, ends_on
         """),
         {"t": tenant_id, "u": user_id, "p": plan["id"], "n": plan["name"], "k": plan["kind"],
-         "s": start, "e": end, "pr": price_inr, "pay": payment_id},
+         "s": start, "e": end, "pr": price_inr, "pay": payment_id, "bl": q.get("bonus_label", ""), "o": q.get("offer_id")},
     ).mappings().first()
     return {"id": str(row["id"]), "starts_on": row["starts_on"].isoformat(), "ends_on": row["ends_on"].isoformat()}
 
@@ -151,27 +157,31 @@ def issue_invoice(db, tenant_id: str, payment_id: str) -> dict:
     return {"id": str(row), "number": number}
 
 
-def record_offline_payment(db, *, tenant_id: str, member_id: str, plan: dict, method: str, amount_inr: int,
-                           reference: str, starts_on: date | None, recorded_by: str) -> dict:
+def record_offline_payment(db, *, tenant_id: str, member_id: str, plan: dict, method: str, amount_inr: int | None,
+                           reference: str, starts_on: date | None, recorded_by: str, offer_id: str | None = None) -> dict:
+    """A payment taken at the desk. If no amount is given, the plan price after the offer is charged."""
     tax = tenant_tax(db, tenant_id)
     today = today_for(tax["timezone"])
-    charge = charge_for(amount_inr, tax)
+    q = quote(db, tenant_id, plan, offer_id, today)
+    amount = q["price_inr"] if amount_inr is None else amount_inr
+    charge = charge_for(amount, tax)
     pay_id = db.execute(
         text("""
-            insert into payments (tenant_id, user_id, purpose, method, status, amount_paise, plan_id,
-                                  description, reference, recorded_by, paid_at)
-            values (:t, :u, :pu, :m, 'paid', :a, :pl, :d, :r, :by, now())
+            insert into payments (tenant_id, user_id, purpose, method, status, amount_paise, plan_id, description,
+                                  reference, recorded_by, paid_at, offer_id, list_price_inr, bonus_months, bonus_days)
+            values (:t, :u, :pu, :m, 'paid', :a, :pl, :d, :r, :by, now(), :o, :lp, :bm, :bd)
             returning id
         """),
         {
             "t": tenant_id, "u": member_id, "pu": plan["kind"], "m": method, "a": charge["total"],
-            "pl": plan["id"], "d": f"{plan['name']} ({plan['duration_days']} days)", "r": reference.strip(),
-            "by": recorded_by,
+            "pl": plan["id"], "d": q["description"], "r": reference.strip(), "by": recorded_by,
+            "o": q["offer_id"], "lp": q["list_price_inr"], "bm": q["bonus_months"], "bd": q["bonus_days"],
         },
     ).scalar()
-    sub = add_subscription(db, tenant_id, member_id, plan, str(pay_id), amount_inr, starts_on, today)
+    sub = add_subscription(db, tenant_id, member_id, plan, str(pay_id), amount, starts_on, today, q)
     inv = issue_invoice(db, tenant_id, str(pay_id))
-    return {"payment_id": str(pay_id), "subscription": sub, "invoice": inv, "amount_paise": charge["total"]}
+    return {"payment_id": str(pay_id), "subscription": sub, "invoice": inv, "amount_paise": charge["total"],
+            "description": q["description"]}
 
 
 def membership_status(db, user_id: str, today: date) -> dict:

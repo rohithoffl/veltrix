@@ -15,7 +15,9 @@ from ..services import razorpay
 from ..services.billing import (
     add_subscription, charge_for, get_plan, issue_invoice, membership_status, record_offline_payment, tenant_tax,
 )
+from ..services.offers import bonus_text, quote
 from ..services.pdf import invoice_pdf
+from .gym import plans_with_offers
 
 router = APIRouter(tags=["billing"])
 log = logging.getLogger("veltrix.billing")
@@ -28,10 +30,12 @@ class OfflinePaymentIn(BaseModel):
     amount_inr: int | None = Field(None, ge=0, le=1_000_000)
     reference: str = Field("", max_length=120)
     starts_on: date | None = None
+    offer_id: str | None = None
 
 
 class CheckoutIn(BaseModel):
     plan_id: str
+    offer_id: str | None = None
 
 
 @router.post("/billing/payments", status_code=201)
@@ -39,13 +43,14 @@ def record_payment(body: OfflinePaymentIn, user: User = AdminUser, db=Depends(ge
     mid = parse_uuid(body.member_id)
     require_user(db, user.tenant_id, mid, "member")
     plan = get_plan(db, user.tenant_id, parse_uuid(body.plan_id))
-    amount = plan["price_inr"] if body.amount_inr is None else body.amount_inr
     result = record_offline_payment(
-        db, tenant_id=user.tenant_id, member_id=mid, plan=plan, method=body.method, amount_inr=amount,
+        db, tenant_id=user.tenant_id, member_id=mid, plan=plan, method=body.method, amount_inr=body.amount_inr,
         reference=body.reference, starts_on=body.starts_on, recorded_by=user.id,
+        offer_id=parse_uuid(body.offer_id) if body.offer_id else None,
     )
     audit(db, user.tenant_id, user.id, "payment.recorded", result["payment_id"],
-          {"member": mid, "plan": plan["name"], "amount_inr": amount, "method": body.method})
+          {"member": mid, "plan": plan["name"], "amount_paise": result["amount_paise"], "method": body.method,
+           "offer": body.offer_id})
     db.commit()
     return result
 
@@ -143,17 +148,11 @@ def my_billing(user: User = MemberUser, db=Depends(get_db)):
         {"u": user.id},
     ).mappings().all()
     tax = tenant_tax(db, user.tenant_id)
-    plans = db.execute(
-        text("""
-            select id, name, kind, duration_days, price_inr from membership_plans
-            where tenant_id = :t and active order by kind, sort, duration_days
-        """),
-        {"t": user.tenant_id},
-    ).mappings().all()
     return {
         "status": membership_status(db, user.id, today),
         "payments": [dict(p) for p in pays],
-        "plans": [{**dict(p), "charge_paise": charge_for(p["price_inr"], tax)["total"]} for p in plans],
+        "plans": [{**p, "charge_paise": charge_for(p["price_inr"], tax)["total"]}
+                  for p in plans_with_offers(db, user.tenant_id, today)],
     }
 
 
@@ -161,14 +160,18 @@ def my_billing(user: User = MemberUser, db=Depends(get_db)):
 def checkout_plan(body: CheckoutIn, user: User = MemberUser, db=Depends(get_db)):
     razorpay.require_enabled()
     plan = get_plan(db, user.tenant_id, parse_uuid(body.plan_id))
-    charge = charge_for(plan["price_inr"], tenant_tax(db, user.tenant_id))
+    q = quote(db, user.tenant_id, plan, parse_uuid(body.offer_id) if body.offer_id else None, today_for(user.timezone))
+    charge = charge_for(q["price_inr"], tenant_tax(db, user.tenant_id))
+    if charge["total"] < 100:
+        raise HTTPException(409, "This plan is free with the offer. Ask the front desk to add it for you.")
     pay_id = db.execute(
         text("""
-            insert into payments (tenant_id, user_id, purpose, method, amount_paise, plan_id, description)
-            values (:t, :u, :pu, 'razorpay', :a, :pl, :d) returning id
+            insert into payments (tenant_id, user_id, purpose, method, amount_paise, plan_id, description,
+                                  offer_id, list_price_inr, bonus_months, bonus_days)
+            values (:t, :u, :pu, 'razorpay', :a, :pl, :d, :o, :lp, :bm, :bd) returning id
         """),
         {"t": user.tenant_id, "u": user.id, "pu": plan["kind"], "a": charge["total"], "pl": plan["id"],
-         "d": f"{plan['name']} ({plan['duration_days']} days)"},
+         "d": q["description"], "o": q["offer_id"], "lp": q["list_price_inr"], "bm": q["bonus_months"], "bd": q["bonus_days"]},
     ).scalar()
     order = razorpay.create_order(charge["total"], str(pay_id), {"tenant_id": user.tenant_id, "payment_id": str(pay_id)})
     db.execute(text("update payments set razorpay_order_id = :o where id = :p"), {"o": order["id"], "p": pay_id})
@@ -216,8 +219,13 @@ async def razorpay_webhook(request: Request, db=Depends(get_db)):
     if status == "paid" and pay["purpose"] in ("membership", "pt"):
         tz = db.execute(text("select timezone from tenants where id = :t"), {"t": pay["tenant_id"]}).scalar()
         plan = get_plan(db, str(pay["tenant_id"]), str(pay["plan_id"]), active_only=False)
+        # Use what was sold at checkout, even if the plan or offer changed since.
+        sold = {
+            "bonus_months": pay["bonus_months"], "bonus_days": pay["bonus_days"], "offer_id": pay["offer_id"],
+            "bonus_label": bonus_text(pay["bonus_months"], pay["bonus_days"]),
+        }
         add_subscription(db, str(pay["tenant_id"]), str(pay["user_id"]), plan, str(pay["id"]),
-                         plan["price_inr"], None, today_for(tz))
+                         round(pay["amount_paise"] / 100), None, today_for(tz), sold)
         issue_invoice(db, str(pay["tenant_id"]), str(pay["id"]))
     db.commit()
 

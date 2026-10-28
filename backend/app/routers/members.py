@@ -28,6 +28,7 @@ class MemberIn(BaseModel):
     method: Method | None = None
     amount_inr: int | None = Field(None, ge=0)
     reference: str = Field("", max_length=120)
+    offer_id: str | None = None
 
 
 class StaffIn(BaseModel):
@@ -130,10 +131,10 @@ def add_member(body: MemberIn, user: User = AdminUser, db=Depends(get_db)):
         if body.method is None:
             raise HTTPException(422, "Choose how the member paid")
         plan = get_plan(db, user.tenant_id, parse_uuid(body.plan_id))
-        amount = plan["price_inr"] if body.amount_inr is None else body.amount_inr
         result["payment"] = record_offline_payment(
             db, tenant_id=user.tenant_id, member_id=person["id"], plan=plan, method=body.method,
-            amount_inr=amount, reference=body.reference, starts_on=body.joined_on, recorded_by=user.id,
+            amount_inr=body.amount_inr, reference=body.reference, starts_on=body.joined_on, recorded_by=user.id,
+            offer_id=parse_uuid(body.offer_id) if body.offer_id else None,
         )
     audit(db, user.tenant_id, user.id, "member.created", person["member_code"])
     db.commit()
