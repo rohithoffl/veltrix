@@ -21,7 +21,7 @@ Members' phones / owner's laptop
   GitHub Actions ── every 10 min: keeps Render awake ── daily 10:00 IST: WhatsApp renewal reminders
                                                                    │
                                                                    ▼
-                                                     Meta WhatsApp Cloud API (free test number)
+                                              Twilio WhatsApp Sandbox (now) or Meta Cloud API (later)
 ```
 
 **Accounts you need** (all free; tick them off as you go)
@@ -34,7 +34,8 @@ Members' phones / owner's laptop
 | render.com | the backend API | 5 |
 | vercel.com | the app people open | 6 |
 | dashboard.razorpay.com | online payments, test mode | 9 |
-| developers.facebook.com (needs a Facebook login) | WhatsApp messages | 10 |
+| twilio.com (no Facebook needed) | WhatsApp messages for the demo | 10 |
+| developers.facebook.com (needs a Facebook login) | WhatsApp via Meta directly, later | 10 (Option B) |
 
 You do **not** need ngrok. Render gives the backend a public HTTPS address, which is all Razorpay's
 webhook needs. ngrok is only for testing webhooks against your own laptop.
@@ -42,6 +43,9 @@ webhook needs. ngrok is only for testing webhooks against your own laptop.
 You don't need new accounts on these sites, only new **projects**. If you want Veltrix kept separate
 from your personal and work accounts (useful if you ever sell the product or hire someone), create one
 Google account such as `veltrix.app@gmail.com` first and use "Sign in with Google" everywhere below.
+
+**Already deployed an earlier version?** Skip to [Updating to a new version](#updating-to-a-new-version)
+at the end. You don't redo any part.
 
 ---
 
@@ -173,7 +177,8 @@ Good to know about the free key:
    | `PUBLIC_APP_URL` | same as above for now |
    | `GEMINI_API_KEY` | from Part 4 |
    | `JOBS_SECRET` | from Part 1 |
-   | `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TOKEN` | leave empty for now (Part 10) |
+   | `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TOKEN` | leave empty (Meta, Part 10 Option B) |
+   | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_SANDBOX_JOIN` | leave empty for now (Part 10 Option A) |
    | `PLATFORM_ADMIN_EMAIL` | your team login email |
    | `PLATFORM_ADMIN_PASSWORD` | your team login password (12+ characters) |
    | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | leave empty for now (Part 9) |
@@ -300,18 +305,82 @@ It prints `Engine used: gemini:...` when the AI works.
 
 ---
 
-## Part 10. WhatsApp messages (40 min, plus up to a day for template approval)
+## Part 10. WhatsApp messages (20 min)
 
 What members get (Pro gyms only, and only members who ticked "Send me … on WhatsApp"):
 - a **welcome** message when they join from the link or are added at the desk,
 - a **renewal reminder** a set number of days (default 7) before their membership ends, sent once, every
   morning at 10:00 IST.
 
-You'll use Meta's **free test number**. It costs nothing and sends real WhatsApp messages, but only to
-a short list of numbers you verify (Meta currently allows up to 5). That's perfect for the demo. Sending
-to every member needs a real number, which comes after the advance payment (last section).
+There are two ways to connect WhatsApp. **Use Option A now.** It needs no Facebook account.
 
-### 10a. Create the Meta app and get the test number
+| | Option A: Twilio Sandbox | Option B: Meta directly |
+|---|---|---|
+| Facebook login needed | **No** (email and phone only) | Yes |
+| Cost | Free trial credit (currently $15, enough for thousands of test messages) | Free test number |
+| Who can receive | Any phone that first sends a "join" code to Twilio's number (renew every 3 days) | Up to 5 numbers you verify |
+| Good for | The demo, now | When you have a Facebook login |
+| Going live for real members | Still needs a Facebook login on Meta's side (see "After the advance payment") | Same |
+
+You don't need ngrok for either.
+
+### Option A: Twilio Sandbox (no Facebook)
+
+**A1. Create a Twilio account (5 min)**
+
+1. twilio.com → **Start for free** (or go to `twilio.com/try-twilio`). Sign up with the Veltrix email
+   (or your own), verify the email, then verify your mobile number by SMS.
+2. If it asks what you're building, pick **WhatsApp** / **Alerts & notifications** and **Python**. The
+   answers don't change anything.
+3. On the Console home page, find **Account Info**. Copy the **Account SID** (starts with `AC`) and the
+   **Auth Token** (click **Show**). Save both in your password manager as `TWILIO_ACCOUNT_SID` and
+   `TWILIO_AUTH_TOKEN`.
+
+> The Auth Token is like a password for your Twilio account. Don't paste it into chats or screenshots.
+
+**A2. Switch on the WhatsApp Sandbox (5 min)**
+
+1. Twilio Console → left menu **Messaging** → **Try it out** → **Send a WhatsApp message**. (If you
+   don't see it, search the Console for "WhatsApp sandbox".)
+2. The page shows the Sandbox number **+1 415 523 8886** and a code like **`join bright-tiger`**.
+   Save that exact text as `TWILIO_SANDBOX_JOIN`.
+3. On **your phone**, open WhatsApp and send that exact text to **+1 415 523 8886** (or scan the QR code
+   on the page). Twilio replies that you've joined. ✅
+
+Every phone that should get messages has to do step 3 once. The join lasts **3 days**, after which the
+phone sends the code again. Plain-text messages also need the phone to have messaged the Sandbox within
+the last 24 hours, and sending the join code counts. So on demo day, send the code from each demo phone
+that morning.
+
+**A3. Connect it to Veltrix (5 min)**
+
+1. Render → **Environment** → set:
+   - `TWILIO_ACCOUNT_SID` = from A1
+   - `TWILIO_AUTH_TOKEN` = from A1
+   - `TWILIO_SANDBOX_JOIN` = the join text from A2 (shown to gym owners as instructions)
+   - leave `TWILIO_WHATSAPP_FROM` as `whatsapp:+14155238886`
+   - leave `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_TOKEN` **empty** (when those are set, Veltrix uses Meta instead)
+2. **Save Changes** and wait for the redeploy.
+3. Sign in to the demo gym as the owner → **Settings → WhatsApp**. It shows **Connected** and a yellow
+   **Test mode (Twilio Sandbox)** note. Enter your mobile number under **Send a test message** →
+   **Send test**.
+
+✅ Check: the welcome message arrives on your WhatsApp from +1 415 523 8886. If it fails, **Recent
+messages** says why. The usual reason is that the phone hasn't sent the join code in the last 3 days.
+
+Messages come from Twilio's number and show a Twilio name rather than "Veltrix", which is normal for the
+Sandbox. Each message uses a little of the trial credit.
+
+The daily reminders are switched on in Part 11.
+
+---
+
+### Option B: Meta directly (when you have a Facebook login)
+
+Skip this for now. It's here for when your Facebook account is back, or someone you trust (a partner,
+or the gym owner for their own gym) can log in for you. If both are set up, Meta is used and Twilio is ignored.
+
+#### B1. Create the Meta app and get the test number
 
 1. developers.facebook.com → log in with Facebook → **My Apps** → **Create App**.
    - App name: `Veltrix`. Contact email: yours.
@@ -325,7 +394,7 @@ to every member needs a real number, which comes after the advance payment (last
      sends you. Add the client's number too if they'll watch the demo on their phone.
    - Click **Send message**. A "Hello World" message should arrive on your WhatsApp. ✅ Meta works.
 
-### 10b. A permanent access token
+#### B2. A permanent access token
 
 The token on the API Setup page expires in a day. Make one that doesn't:
 
@@ -337,12 +406,12 @@ The token on the API Setup page expires in a day. Make one that doesn't:
    `whatsapp_business_management` → **Generate**. Copy it **now** (it's shown once). Save it as
    `WHATSAPP_TOKEN`.
 
-### 10c. Create the two message templates
+#### B3. Create the two message templates
 
 WhatsApp only lets a business start a conversation with a pre-approved template.
 
 business.facebook.com → **WhatsApp Manager** → **Message templates** → **Create template**. Make sure the
-account at the top is the **test** WhatsApp account from 10a.
+account at the top is the **test** WhatsApp account from B1.
 
 **Template 1**
 - Category: **Utility**. Name: `veltrix_welcome`. Language: **English**.
@@ -368,7 +437,7 @@ Approval usually takes minutes, sometimes up to a day. Don't add offers or disco
 promotional wording turns them into "Marketing" templates, which cost more and can be rejected.
 If you picked **English (US)** instead of **English**, set `WA_TEMPLATE_LANG` to `en_US` on Render.
 
-### 10d. Connect it to Veltrix
+#### B4. Connect it to Veltrix
 
 1. Render → **Environment** → set `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_TOKEN` → **Save**.
 2. After the redeploy: sign in to the demo gym as the owner → **Settings → WhatsApp**. It shows
@@ -376,8 +445,6 @@ If you picked **English (US)** instead of **English**, set `WA_TEMPLATE_LANG` to
 
 ✅ Check: the welcome message arrives on your WhatsApp. If it fails, the error under **Recent messages**
 says what to fix (most often: number not on the test list, or template not approved yet).
-
-The daily reminders are switched on in Part 11.
 
 ---
 
@@ -398,7 +465,8 @@ Two small GitHub jobs are already in the code:
 something like `{"gyms":1,"sent":0,...}`.
 
 To see a reminder on your phone: as the owner, record a **Monthly** payment for the demo member Priya
-with **Starts on** set so it ends within 7 days, then run **Daily jobs** again.
+(your number, from Part 8) with **Starts on** set so it ends within 7 days, then run **Daily jobs**
+again. With Twilio, your phone must have sent the join code in the last 24 hours.
 
 GitHub sometimes delays scheduled runs by a few minutes, so still open the app 2 minutes before any demo.
 
@@ -409,11 +477,18 @@ GitHub sometimes delays scheduled runs by a few minutes, so still open the app 2
 1. `APP_URL/platform/login` → **Onboard a gym**:
    - Gym name, a short **gym code** (e.g. `irontemple`; it goes into their links),
    - Tier: **Pro trial**, 14 days (or Free),
+   - **Colour scheme**: pick one of the 8 presets, or **Custom** and enter the gym's two brand colours
+     (main and highlight, e.g. from their logo or signboard). The preview below the swatches shows how
+     buttons and tiles will look. Their staff app, member app, sign-in page (`/g/<code>`) and join link
+     all use it. You or the owner can change it any time later.
    - Owner name, email and a temporary password.
 2. Send the owner the sign-in details it shows.
 3. With the owner (or on their behalf), do their first-day setup:
    - **Settings → Location**: stand in the middle of the gym floor → **Use my location** → **Save**.
    - **Settings → Gym and GST**: address, phone, GSTIN (leave empty if not registered).
+   - **Settings → Look**: if they want different colours from the ones picked at onboarding, click a
+     scheme. The whole app previews it straight away; **Save colours** to keep it, or leave the tab to
+     undo.
    - **Settings → Packages**: edit the starter packages to their real ones. For "12 months + 2 months
      free": Length 12 **Months**, Free months 2. For "9 months + 1 free": Length 9, Free months 1. Add
      benefits members should see (guest passes, locker, diet consultation).
@@ -423,6 +498,16 @@ GitHub sometimes delays scheduled runs by a few minutes, so still open the app 2
      before the end date to remind.
    - **Settings → Team**: add trainers.
    - **Settings → Join link**: share it on the gym's WhatsApp group, or print the QR code.
+
+**How colours and light/dark mode work**
+
+| What | Who decides | Where |
+|---|---|---|
+| Colour scheme of a gym | Owner (Settings → Look) or you (platform console → the gym) | Saved on the gym; everyone at that gym sees it |
+| Dark or light mode | Each person, on their own device | Sun/moon button: sidebar bottom on a laptop, top bar on a phone, top right on sign-in pages |
+
+The Veltrix sign-in page (`APP_URL/login`) and your platform console always use the Veltrix colours.
+New people start in dark mode; the choice is remembered on that device.
 
 **Changing a gym's tier later:** platform console → click the gym → Tier **Free** or **Pro**, and an
 optional **Pro until** date. When the date passes, the gym drops to Free on its own. Their data stays;
@@ -435,6 +520,8 @@ Pro screens just lock until they upgrade again.
 **Day before**
 - [ ] Refresh the demo gym (Part 8, `--reset`).
 - [ ] Demo gym → **Settings → Location** → set it to where the demo happens, so check-in works live.
+- [ ] Note the client gym's brand colours (logo, signboard or Instagram) so you can set them as a
+      Custom scheme during the demo.
 
 **On the day**
 - [ ] 2 minutes before: open `APP_URL` and sign in once (wakes the server).
@@ -442,12 +529,16 @@ Pro screens just lock until they upgrade again.
 
 **Suggested flow (15 minutes)**
 1. Sign-in screen, then the owner dashboard. Click a revenue bar, then a member in the list.
+   Tap the sun/moon button to show light mode, then back.
+   **Settings → Look** → click **Ocean**, then **Sunset**: the whole app recolours live. Pick the one
+   closest to the client's brand (or **Custom** with their colours) and **Save colours**. Then
+   open `APP_URL/g/demo` on your phone: the member sign-in uses the same colours.
 2. **Settings → Packages** ("12 months + 2 free", "9 months + 1 free") and **Offers** (Diwali).
 3. **Record payment** for Priya → pick "9 months + 1 free" → tap the Diwali offer → show the end date
    update → save → open the GST invoice PDF.
 4. **Settings → WhatsApp** → **Send test** to your own phone and show the message arriving.
-5. On a second phone: join from the link (tick WhatsApp updates; use a number on your test list that
-   isn't Priya's) → the welcome
+   (Morning of the demo: send the Twilio join code from your phone and the client's phone.)
+5. On a second phone that has sent the join code (not Priya's number): join from the link (tick WhatsApp updates) → the welcome
    message arrives → questions → the AI plan with Indian meals → check in.
 6. Trainer sign-in → **Today** → review a flagged plan → edit → send. Reply to a message.
 7. Your platform console: switch the demo gym to **Free** and show the locked Pro screens, then back to
@@ -467,7 +558,9 @@ Pro screens just lock until they upgrade again.
 | Check-in says "you are X m from the gym" | Re-set the gym location standing inside; raise the radius to 80 to 100 m. |
 | Payment done but membership not updated | Razorpay → Webhooks → deliveries. Not 200: check the URL and that the secret matches Render. |
 | Supabase "project paused" | Supabase → Restore project. Check the keep-alive secret (Part 11). |
-| WhatsApp test says the number isn't on the allowed list | Meta → API Setup → **To** → Manage phone number list → add and verify it. |
+| WhatsApp test says the phone "hasn't joined the Twilio Sandbox" | From that phone, send the join text to +1 415 523 8886 on WhatsApp (Part 10, A2). It expires after 3 days. |
+| Twilio says "Account SID or Auth Token is wrong" | Copy both again from Twilio Console → Account Info into Render. |
+| WhatsApp test says the number isn't on the allowed list | (Meta) Meta → API Setup → **To** → Manage phone number list → add and verify it. |
 | WhatsApp says the template doesn't exist | Template still in review, or the name/language differs. Names must be exactly `veltrix_welcome` / `veltrix_renewal`. |
 | WhatsApp says the token expired | You used the temporary token. Make the permanent System User token (Part 10b). |
 | No renewal reminders | Gym is Free, reminders off in Settings → WhatsApp, member didn't opt in, or the **Daily jobs** run failed (check `JOBS_SECRET` matches on GitHub and Render). |
@@ -485,13 +578,30 @@ I'll fix it in the code and tell you exactly which files to replace and push.
 | Supabase **Pro** | Daily backups with 7-day restore, no pausing | $25 / month |
 | Gemini **paid tier** | Higher limits; requests not used for Google's training | pay per use, small |
 | Razorpay **live keys** | Real payments (Part 9, last paragraph) | 2% per transaction |
-| WhatsApp **real number** | Message every member, not just 5 test numbers (see below) | about ₹0.12 per utility message + GST |
+| WhatsApp **real number** | Message every member, not just test phones (see below) | about ₹0.12 per utility message + GST (Twilio adds about $0.005) |
 | Custom domain | e.g. `app.veltrix.in`; then update `FRONTEND_ORIGINS` and `PUBLIC_APP_URL` | domain fee |
 
 After that, rotate the database password once: Supabase → **Project Settings** → **Database** → **Reset
 database password**, then update `DATABASE_URL` on Render.
 
 ### WhatsApp with a real number (after the advance)
+
+Every route to messaging real members goes through Meta, and Meta requires someone to log in with
+Facebook once to own the WhatsApp Business account. Twilio's own sign-up for a real sender also asks you to
+log in with Facebook. Ways to get that login:
+- **Recover your account**: on facebook.com choose **Forgotten password?** or go to `facebook.com/hacked`
+  if someone else took it over.
+- If it's gone for good, create a new Facebook account in your real name (Meta allows one personal
+  account per person).
+- Or a trusted business partner logs in, creates the **Veltrix** business portfolio, and adds you as an
+  admin. You then use **Business Settings** without needing to log in to Facebook much.
+- A gym can also connect its **own** number with the owner's Facebook login (Settings → WhatsApp →
+  "Use your gym's own WhatsApp number"), and messages then show the gym's name.
+
+Avoid "WhatsApp API without Meta" services that link a personal number by QR code (whatsapp-web.js,
+Baileys and similar). They break WhatsApp's terms, and the number can be banned without warning.
+
+**Via Meta directly:**
 
 1. Get a phone number that is **not** registered on WhatsApp (a new SIM, or remove WhatsApp from an old one).
 2. Meta app → **WhatsApp → API Setup** → **Add phone number** → display name **Veltrix** (or the gym's name)
@@ -505,3 +615,31 @@ database password**, then update `DATABASE_URL` on Render.
 
 A gym that wants messages to come from its own number can do steps 1 to 5 itself and paste its Phone number
 ID and token in **Settings → WhatsApp → Use your gym's own WhatsApp number**.
+
+**Or via Twilio (keeps your current setup):** Twilio Console → **Messaging** → **Senders** → **WhatsApp
+senders** → register your number (this is the step with the Facebook login). Create the two messages as
+**Content templates** in Twilio (Content Template Builder, same wording as Option B3, category Utility) and
+submit them for WhatsApp approval. Then on Render set `TWILIO_WHATSAPP_FROM` to your number,
+`TWILIO_CONTENT_SID_WELCOME` and `TWILIO_CONTENT_SID_RENEWAL` to the two template SIDs (they start `HX`), and
+clear `TWILIO_SANDBOX_JOIN`. Upgrade the Twilio account from trial (add a card).
+
+---
+
+## Updating to a new version
+
+When I send you a new zip (like this one with the new look and gym colours):
+
+1. Unzip it over your local `veltrix` folder (replace files when asked). Your `.env` files are not in the
+   zip, so they stay as they are.
+2. Push it:
+   ```
+   cd veltrix
+   git add -A
+   git commit -m "Update to the new version"
+   git push
+   ```
+3. Render and Vercel redeploy on their own (3 to 5 minutes). Database changes apply themselves when the
+   backend starts: Render → Logs shows `migrations applied now: ['0005_gym_theme']` (only the first time).
+4. Check: open `APP_URL`, hard-refresh (Ctrl+Shift+R), and you see the new look with the sun/moon button.
+
+Existing gyms get the Veltrix colours until someone picks a scheme. Nothing else changes for them.

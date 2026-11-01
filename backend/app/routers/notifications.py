@@ -11,7 +11,7 @@ from ..config import settings
 from ..crypto import encrypt_text
 from ..db import get_db
 from ..security import AdminUser, User
-from ..services.whatsapp import _tenant, credentials, run_renewal_reminders, send_template
+from ..services.whatsapp import _tenant, channel, run_renewal_reminders, send
 from ..tiers import has_feature
 
 router = APIRouter(tags=["whatsapp"])
@@ -35,7 +35,8 @@ class TestIn(BaseModel):
 @router.get("/gym/whatsapp")
 def whatsapp_status(user: User = AdminUser, db=Depends(get_db)):
     t = _tenant(db, user.tenant_id)
-    _, _, source = credentials(t)
+    ch = channel(t)
+    source = ch["source"]
     sent_30d = db.execute(
         text("""select count(*) filter (where status = 'sent'), count(*) filter (where status = 'failed')
                 from notifications where tenant_id = :t and created_at > now() - interval '30 days'"""),
@@ -48,6 +49,10 @@ def whatsapp_status(user: User = AdminUser, db=Depends(get_db)):
     return {
         "pro": has_feature(db, user.tenant_id, "whatsapp"),
         "source": source,
+        "provider": ch["provider"],
+        "sandbox": bool(ch.get("sandbox")),
+        "sandbox_join": settings.twilio_sandbox_join if ch.get("sandbox") else "",
+        "sandbox_number": "+1 415 523 8886" if ch.get("sandbox") else "",
         "own_number_saved": bool(t["wa_phone_number_id"] and t["wa_token_enc"]),
         "wa_phone_number_id": t["wa_phone_number_id"],
         "wa_welcome": t["wa_welcome"], "wa_renewal": t["wa_renewal"], "wa_renewal_days": t["wa_renewal_days"],
@@ -80,11 +85,11 @@ def whatsapp_test(body: TestIn, user: User = AdminUser, db=Depends(get_db)):
         raise HTTPException(402, "Automatic WhatsApp messages are part of Veltrix Pro")
     phone = normalise_phone(body.phone)
     t = _tenant(db, user.tenant_id)
-    pid, token, source = credentials(t)
-    if source == "none":
+    ch = channel(t)
+    if ch["provider"] == "none":
         raise HTTPException(409, "WhatsApp isn't connected yet. Ask the Veltrix team to connect it.")
-    ok, provider_id, detail = send_template(pid, token, phone, settings.wa_template_welcome,
-                                            [user.full_name.split()[0], t["name"], "TEST", f"{settings.public_app_url}/g/{t['code']}"])
+    ok, provider_id, detail = send(ch, phone, "welcome",
+                                   [user.full_name.split()[0], t["name"], "TEST", f"{settings.public_app_url}/g/{t['code']}"])
     db.execute(
         text("""insert into notifications (tenant_id, user_id, kind, ref, status, detail, provider_id)
                 values (:t, null, 'test', :r, :s, :d, :p)"""),
@@ -93,7 +98,7 @@ def whatsapp_test(body: TestIn, user: User = AdminUser, db=Depends(get_db)):
     db.commit()
     if not ok:
         raise HTTPException(502, f"WhatsApp refused the message. {explain(detail)}")
-    return {"ok": True, "sent_from": source}
+    return {"ok": True, "sent_from": ch["source"]}
 
 
 def explain(detail: str) -> str:
@@ -105,6 +110,13 @@ def explain(detail: str) -> str:
         "190": "The access token has expired or is wrong. Create a permanent System User token.",
         "131047": "More than 24 hours since the member last messaged; only approved templates can be sent.",
         "100": "The phone number ID is wrong.",
+        # Twilio
+        "63015": "This phone hasn't joined the Twilio Sandbox. From that phone, send the join message to +1 415 523 8886 on WhatsApp (it lasts 3 days).",
+        "63016": "More than 24 hours since this phone last messaged the Twilio number. Send the join message again, or set up approved Twilio templates.",
+        "20003": "The Twilio Account SID or Auth Token is wrong.",
+        "21211": "That phone number isn't valid.",
+        "63007": "TWILIO_WHATSAPP_FROM isn't a WhatsApp number on this Twilio account.",
+        "21608": "Twilio trial accounts can only message verified numbers. Verify it in Twilio, or upgrade the account.",
     }
     code = detail.split(":")[0].strip()
     return hints.get(code, f"Details: {detail}")

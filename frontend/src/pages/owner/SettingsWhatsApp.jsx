@@ -8,6 +8,7 @@ import { useApi } from '../../lib/useApi';
 const SOURCE = {
   own: ["Sending from your gym's own WhatsApp number.", 'good'],
   shared: ["Sending from Veltrix's WhatsApp number, with your gym's name in every message.", 'good'],
+  twilio: ["Sending through Veltrix's Twilio WhatsApp number, with your gym's name in every message.", 'good'],
   none: ["WhatsApp isn't connected yet. The Veltrix team connects it for you.", 'warn'],
 };
 
@@ -64,6 +65,15 @@ export function WhatsAppSettings() {
           <h3>Automatic WhatsApp messages</h3>
           <span className={`badge ${srcTone}`}>{s.data.source === 'none' ? 'Not connected' : 'Connected'}</span>
         </div>
+        {s.data.sandbox && (
+          <div className="alert warn">
+            <span>
+              <strong>Test mode (Twilio Sandbox).</strong> A phone only receives messages after it sends
+              {' '}<strong>{s.data.sandbox_join || 'the join code from your Twilio console'}</strong> on WhatsApp to
+              {' '}<strong>{s.data.sandbox_number}</strong>. That lasts 3 days, then send it again. Fine for demos, not for real members.
+            </span>
+          </div>
+        )}
         <p className="small muted">{srcText} Only members who agreed to WhatsApp updates get messages ({s.data.members_opted_in} of {s.data.members_total} members). {s.data.sent_30d} sent in the last 30 days{s.data.failed_30d ? `, ${s.data.failed_30d} failed` : ''}.</p>
         <label className="check"><input type="checkbox" checked={v.wa_welcome} onChange={(e) => setF({ ...v, wa_welcome: e.target.checked })} />
           <span>Welcome new members<br /><span className="small muted">Sent when someone joins from your link or is added at the desk, with their member ID and sign-in link.</span></span>
@@ -94,7 +104,7 @@ export function WhatsAppSettings() {
 
       <section className="panel stack" style={{ maxWidth: 720 }}>
         <h3>Send a test message</h3>
-        <p className="small muted">Sends the welcome message to any number. On Meta's free test number, only numbers added to its allowed list receive messages.</p>
+        <p className="small muted">Sends the welcome message to any number. In test mode, only phones that joined the sandbox (or are on Meta's test list) receive it.</p>
         <div className="row">
           <span className="phone-field" style={{ maxWidth: 300, flex: 1 }}><span className="prefix">+91</span>
             <input type="tel" inputMode="numeric" value={testPhone} onChange={(e) => setTestPhone(e.target.value)} aria-label="Phone number for the test" /></span>

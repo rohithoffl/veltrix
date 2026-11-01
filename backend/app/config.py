@@ -15,6 +15,16 @@ def _normalise_db_url(url: str) -> str:
     return url
 
 
+def _wa_from(raw: str) -> str:
+    """Accepts '+14155238886', '14155238886' or 'whatsapp:+14155238886'."""
+    v = raw.strip().replace(" ", "")
+    if not v:
+        return ""
+    if v.startswith("whatsapp:"):
+        v = v[len("whatsapp:"):]
+    return "whatsapp:+" + v.lstrip("+")
+
+
 def _bool(name: str, default: bool) -> bool:
     raw = os.getenv(name)
     if raw is None:
@@ -47,6 +57,12 @@ class Settings:
     wa_template_renewal: str
     wa_template_lang: str
     jobs_secret: str
+    twilio_account_sid: str
+    twilio_auth_token: str
+    twilio_whatsapp_from: str
+    twilio_content_sid_welcome: str
+    twilio_content_sid_renewal: str
+    twilio_sandbox_join: str
 
     # Attendance and streak rules
     ping_cap_seconds: int = 120
@@ -115,6 +131,12 @@ def load_settings() -> Settings:
         wa_template_renewal=os.getenv("WA_TEMPLATE_RENEWAL", "veltrix_renewal").strip(),
         wa_template_lang=os.getenv("WA_TEMPLATE_LANG", "en").strip(),
         jobs_secret=os.getenv("JOBS_SECRET", "").strip(),
+        twilio_account_sid=os.getenv("TWILIO_ACCOUNT_SID", "").strip(),
+        twilio_auth_token=os.getenv("TWILIO_AUTH_TOKEN", "").strip(),
+        twilio_whatsapp_from=_wa_from(os.getenv("TWILIO_WHATSAPP_FROM", "whatsapp:+14155238886")),
+        twilio_content_sid_welcome=os.getenv("TWILIO_CONTENT_SID_WELCOME", "").strip(),
+        twilio_content_sid_renewal=os.getenv("TWILIO_CONTENT_SID_RENEWAL", "").strip(),
+        twilio_sandbox_join=os.getenv("TWILIO_SANDBOX_JOIN", "").strip(),
     )
 
 

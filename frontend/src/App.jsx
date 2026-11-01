@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Shell } from './components/Shell';
 import { ErrorBoundary, PageSkeleton, ToastProvider } from './components/ui';
 import { AuthProvider, useAuth } from './lib/auth';
+import { ThemeProvider, useGymTheme } from './lib/theme';
 import Login from './pages/auth/Login';
 import { ProLock } from './components/ProLock';
 
@@ -40,6 +41,8 @@ function Splash({ text = 'Loading Veltrix…' }) {
 
 function Routed() {
   const { me, status, reload } = useAuth();
+  // A signed-in person sees their gym's colours; the Veltrix team and signed-out pages see the default.
+  useGymTheme(status === 'signed-in' ? me?.gym?.theme : null);
 
   if (status === 'loading') return <Splash />;
   if (status === 'offline') {
@@ -115,6 +118,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <BrowserRouter>
+        <ThemeProvider>
         <AuthProvider>
           <ToastProvider>
             <Suspense fallback={<div className="page"><PageSkeleton /></div>}>
@@ -122,6 +126,7 @@ export default function App() {
             </Suspense>
           </ToastProvider>
         </AuthProvider>
+        </ThemeProvider>
       </BrowserRouter>
     </ErrorBoundary>
   );

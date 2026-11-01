@@ -49,5 +49,13 @@ services:
         value: veltrix_renewal
       - key: WA_TEMPLATE_LANG
         value: en
+      - key: TWILIO_ACCOUNT_SID
+        sync: false       # Twilio Console > Account Info (no Facebook needed). Used when the WHATSAPP_* values are empty.
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_WHATSAPP_FROM
+        value: whatsapp:+14155238886   # Twilio's Sandbox number; change to your approved sender later
+      - key: TWILIO_SANDBOX_JOIN
+        sync: false       # e.g. "join bright-tiger" from Twilio > Messaging > Try it out > Send a WhatsApp message
       - key: JOBS_SECRET
         sync: false       # random string; the same value goes in the GitHub secret JOBS_SECRET

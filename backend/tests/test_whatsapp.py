@@ -152,3 +152,81 @@ def test_whatsapp_failure_never_breaks_signup(client, gym, meta):
     m = gym.join()
     assert client.get("/auth/me", headers=auth(m["token"])).status_code == 200
     assert client.get("/gym/whatsapp/log", headers=auth(gym.owner)).json()[0]["status"] == "failed"
+
+
+# ---------------------------------------------------------------- Twilio (no Facebook needed)
+
+class FakeTwilio:
+    def __init__(self):
+        self.sent = []
+        self.fail_with = None
+
+    def post(self, url, auth=None, data=None, timeout=None):
+        self.sent.append({"url": url, "auth": auth, **data})
+        return _TwResp(self.fail_with)
+
+
+class _TwResp:
+    def __init__(self, fail):
+        self.ok = fail is None
+        self.status_code = 201 if self.ok else 400
+        self.fail = fail
+
+    def json(self):
+        return {"sid": "SM123"} if self.ok else {"code": self.fail, "message": "Twilio says no"}
+
+
+@pytest.fixture()
+def twilio(monkeypatch):
+    from app.routers import notifications
+    from app.services import whatsapp
+
+    fake = FakeTwilio()
+    s = dataclasses.replace(whatsapp.settings, whatsapp_phone_number_id="", whatsapp_token="",
+                            twilio_account_sid="AC1", twilio_auth_token="tw-secret", twilio_whatsapp_from="whatsapp:+14155238886",
+                            twilio_content_sid_welcome="", twilio_content_sid_renewal="", twilio_sandbox_join="join bright-tiger",
+                            jobs_secret="job-secret", public_app_url="https://app.test")
+    monkeypatch.setattr(whatsapp, "settings", s)
+    monkeypatch.setattr(notifications, "settings", s)
+    monkeypatch.setattr(whatsapp.requests, "post", fake.post)
+    return fake
+
+
+def test_twilio_sandbox_sends_plain_text_welcome(client, gym, twilio):
+    m = gym.join(name="Priya Iyer")
+    msg = [x for x in twilio.sent if x["To"] == f"whatsapp:+91{m['phone']}"][0]
+    assert msg["From"] == "whatsapp:+14155238886" and msg["auth"] == ("AC1", "tw-secret")
+    assert msg["Body"].startswith("Hi Priya, your membership account at Iron Temple is ready. Your member ID is " + m["code"])
+    assert "/Accounts/AC1/Messages.json" in msg["url"]
+    status = client.get("/gym/whatsapp", headers=auth(gym.owner)).json()
+    assert status["provider"] == "twilio" and status["sandbox"] is True and status["sandbox_join"] == "join bright-tiger"
+
+
+def test_twilio_uses_approved_templates_when_configured(client, gym, twilio, monkeypatch):
+    from app.services import whatsapp
+
+    monkeypatch.setattr(whatsapp, "settings", dataclasses.replace(whatsapp.settings, twilio_content_sid_renewal="HXrenew"))
+    m = gym.join()
+    end = _expiring(client, gym, m, 4)
+    client.post("/jobs/daily", headers={"X-Job-Secret": "job-secret"})
+    msg = [x for x in twilio.sent if x["To"] == f"whatsapp:+91{m['phone']}" and x.get("ContentSid") == "HXrenew"][0]
+    assert "Body" not in msg
+    import json
+
+    assert json.loads(msg["ContentVariables"]) == {"1": "Priya", "2": "Iron Temple", "3": end.strftime("%d %b %Y")}
+
+
+def test_twilio_sandbox_error_is_explained(client, gym, twilio):
+    twilio.fail_with = 63015
+    r = client.post("/gym/whatsapp/test", headers=auth(gym.owner), json={"phone": gym.next_phone()})
+    assert r.status_code == 502 and "hasn't joined the Twilio Sandbox" in r.json()["detail"]
+
+
+def test_meta_wins_over_twilio_when_both_set(client, gym, twilio, monkeypatch):
+    from app.services import whatsapp
+
+    monkeypatch.setattr(whatsapp, "settings", dataclasses.replace(whatsapp.settings, whatsapp_phone_number_id="111", whatsapp_token="t"))
+    meta_calls = []
+    monkeypatch.setattr(whatsapp, "send_template", lambda *a: (meta_calls.append(a), (True, "wamid", "sent"))[1])
+    gym.join()
+    assert meta_calls and not twilio.sent

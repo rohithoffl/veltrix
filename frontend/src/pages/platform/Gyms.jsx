@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { ErrorNote, Modal, PageHead, Skeleton, useToast } from '../../components/ui';
 import { api } from '../../lib/api';
+import { ThemePicker, themeBody } from '../../components/ThemePicker';
+import { SCHEMES } from '../../lib/theme';
 import { ago, date, paise } from '../../lib/format';
 import { useApi } from '../../lib/useApi';
 
-const blank = { code: '', name: '', phone: '', address: '', owner_name: '', owner_email: '', owner_password: '', platform_plan: 'trial', tier: 'pro', pro_days: 14 };
+const blank = { code: '', name: '', phone: '', address: '', owner_name: '', owner_email: '', owner_password: '', platform_plan: 'trial', tier: 'pro', pro_days: 14, look: { key: 'veltrix', a: null, b: null } };
 
 export default function Gyms() {
   const gyms = useApi('/platform/gyms');
@@ -17,7 +19,8 @@ export default function Gyms() {
   async function create(e) {
     e.preventDefault();
     try {
-      await api.post('/platform/gyms', { ...f, pro_days: f.tier === 'pro' && f.pro_days ? Number(f.pro_days) : null });
+      const { look, ...rest } = f;
+      await api.post('/platform/gyms', { ...rest, ...themeBody(look), pro_days: f.tier === 'pro' && f.pro_days ? Number(f.pro_days) : null });
       setCreated(f);
       setAdding(false);
       setF(blank);
@@ -31,6 +34,7 @@ export default function Gyms() {
     try {
       await api.patch(`/platform/gyms/${editing.id}`, {
         active: editing.active, platform_plan: editing.platform_plan, platform_notes: editing.platform_notes, tier: editing.tier,
+        ...themeBody(editing.look),
         ...(editing.pro_until ? { pro_until: editing.pro_until } : { clear_pro_until: true }),
       });
       toast('Gym updated');
@@ -55,8 +59,8 @@ export default function Gyms() {
               <thead><tr><th>Gym</th><th>Tier</th><th className="right">Active members</th><th className="right">Trainers</th><th className="right">This month</th><th>Last activity</th><th>Status</th></tr></thead>
               <tbody>
                 {gyms.data.map((g) => (
-                  <tr key={g.id} className="clickable" onClick={() => setEditing({ ...g })}>
-                    <td><strong>{g.name}</strong><span className="small muted" style={{ display: 'block' }}>{g.code}, since {date(g.created_at)}</span></td>
+                  <tr key={g.id} className="clickable" onClick={() => setEditing({ ...g, look: { key: g.theme, a: g.theme_a || null, b: g.theme_b || null } })}>
+                    <td><strong className="row" style={{ gap: 8, flexWrap: 'nowrap' }}><span title={`Scheme: ${g.theme}`} style={{ width: 10, height: 10, borderRadius: '50%', flex: 'none', background: g.theme === 'custom' ? g.theme_a : SCHEMES[g.theme]?.a }} />{g.name}</strong><span className="small muted" style={{ display: 'block' }}>{g.code}, since {date(g.created_at)}</span></td>
                     <td>
                       <span className={`badge ${g.tier === 'pro' ? 'orchid' : ''}`}>{g.tier === 'pro' ? 'Pro' : 'Free'}</span>
                       <span className="tiny muted" style={{ display: 'block', marginTop: 4 }}>{g.tier === 'pro' && g.pro_until ? `until ${date(g.pro_until)}` : g.platform_plan}</span>
@@ -93,6 +97,10 @@ export default function Gyms() {
                 <input type="number" min="1" max="1100" value={f.pro_days} onChange={(e) => setF({ ...f, pro_days: e.target.value })} /></label>}
             </div>
             <label className="field">Address<input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></label>
+            <div className="stack-sm">
+              <span className="small" style={{ color: 'var(--text-2)', fontWeight: 500 }}>Colour scheme <span className="faint">(the gym's app and sign-in page use it)</span></span>
+              <ThemePicker value={f.look} onChange={(look) => setF({ ...f, look })} />
+            </div>
             <hr className="divider" />
             <div className="form-grid">
               <label className="field">Owner name<input value={f.owner_name} onChange={(e) => setF({ ...f, owner_name: e.target.value })} required /></label>
@@ -131,6 +139,10 @@ Temporary password: ${created.owner_password}`}
             </div>
             <label className="field">Billing label <span className="hint">For your notes, e.g. trial, monthly, annual</span>
               <input value={editing.platform_plan} onChange={(e) => setEditing({ ...editing, platform_plan: e.target.value })} /></label>
+            <div className="stack-sm">
+              <span className="small" style={{ color: 'var(--text-2)', fontWeight: 500 }}>Colour scheme</span>
+              <ThemePicker value={editing.look} onChange={(look) => setEditing({ ...editing, look })} />
+            </div>
             <label className="field">Notes<textarea value={editing.platform_notes} onChange={(e) => setEditing({ ...editing, platform_notes: e.target.value })} /></label>
             <label className="check"><input type="checkbox" checked={editing.active} onChange={(e) => setEditing({ ...editing, active: e.target.checked })} />Live (untick to pause: nobody at this gym can sign in)</label>
             <div className="form-actions"><button type="button" className="ghost" onClick={() => setEditing(null)}>Cancel</button><button>Save</button></div>

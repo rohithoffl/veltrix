@@ -29,7 +29,7 @@ export async function payOnline(order, { name, onPaid, onFailed, onClosed }) {
     description: order.description,
     handler: () => onPaid?.(),
     modal: { ondismiss: () => onClosed?.() },
-    theme: { color: '#cda2e3' },
+    theme: { color: getComputedStyle(document.documentElement).getPropertyValue('--a').trim() || '#cda2e3' },
   });
   rzp.on('payment.failed', (r) => onFailed?.(r.error?.description || 'The payment did not go through.'));
   rzp.open();

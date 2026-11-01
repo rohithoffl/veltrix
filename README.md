@@ -102,6 +102,9 @@ streak anti-cheat rules, shifts, coaching and the dashboard. CI runs it on every
 - **WhatsApp (Pro):** approved templates through Meta's Cloud API: welcome on joining, and one reminder
   per membership end date, sent by the daily GitHub job (`/jobs/daily`, protected by `JOBS_SECRET`).
   Only members who opted in are messaged; every attempt is logged.
+- **Look:** each gym has a colour scheme (8 presets or two custom colours), chosen at onboarding and
+  changeable in Settings → Look. It is applied as CSS variables (`--a`, `--b`, `--c`) in
+  `frontend/src/lib/theme.jsx`; preset keys match `backend/app/themes.py`. Dark/light mode is per device.
 - **Online payments:** confirmed only by the signed Razorpay webhook. If stock ran out, the payment is
   refunded automatically.
 

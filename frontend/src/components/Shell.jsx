@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { useApi } from '../lib/useApi';
 import { Icon } from './Icon';
+import { ModeToggle } from './ModeToggle';
 import { Logo, LogoMark } from './Logo';
 import { ProBadge } from './ProLock';
 import { Avatar, ErrorBoundary, Modal } from './ui';
@@ -74,11 +75,14 @@ export function Shell() {
           ))}
         </nav>
         <div className="sidebar-foot">
-          {me.tier && role !== 'platform' && (
-            <span className={`badge ${me.tier === 'pro' ? 'orchid' : ''}`} style={{ alignSelf: 'flex-start', marginLeft: 8 }}>
-              {me.tier === 'pro' ? 'Veltrix Pro' : 'Veltrix Free'}
-            </span>
-          )}
+          <div className="row-between" style={{ padding: '0 4px 0 8px' }}>
+            {me.tier && role !== 'platform' ? (
+              <span className={`badge ${me.tier === 'pro' ? 'orchid' : ''}`}>
+                {me.tier === 'pro' ? 'Veltrix Pro' : 'Veltrix Free'}
+              </span>
+            ) : <span />}
+            <ModeToggle />
+          </div>
           <div className="me">
             <Avatar name={me.full_name} size={34} />
             <div className="who">
@@ -101,7 +105,10 @@ export function Shell() {
               <span className="tiny muted">{roleLabel}</span>
             </span>
           </span>
-          <button className="quiet small" onClick={signOut}>Sign out</button>
+          <span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
+            <ModeToggle />
+            <button className="quiet small" onClick={signOut}>Sign out</button>
+          </span>
         </header>
         <main className="page" id="main">
           <ErrorBoundary key={location.pathname}>

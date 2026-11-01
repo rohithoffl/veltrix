@@ -10,6 +10,7 @@ from ..common import audit, parse_uuid
 from ..db import get_db
 from ..security import current_platform_admin
 from ..services.people import create_person
+from ..themes import clean_theme
 
 router = APIRouter(prefix="/platform", tags=["platform"])
 Platform = Depends(current_platform_admin)
@@ -35,6 +36,9 @@ class GymIn(BaseModel):
     platform_plan: str = Field("trial", max_length=40)
     tier: str = Field("pro", pattern="^(free|pro)$")
     pro_days: int | None = Field(14, ge=1, le=1100)  # Pro for this many days (a trial); None = no end date
+    theme: str = Field("veltrix", max_length=20)
+    theme_a: str | None = Field(None, max_length=7)
+    theme_b: str | None = Field(None, max_length=7)
 
 
 class GymPatch(BaseModel):
@@ -44,12 +48,16 @@ class GymPatch(BaseModel):
     tier: str | None = Field(None, pattern="^(free|pro)$")
     pro_until: date | None = None
     clear_pro_until: bool = False
+    theme: str | None = Field(None, max_length=20)
+    theme_a: str | None = Field(None, max_length=7)
+    theme_b: str | None = Field(None, max_length=7)
 
 
 @router.get("/gyms")
 def list_gyms(admin=Platform, db=Depends(get_db)):
     rows = db.execute(text("""
         select t.id, t.code, t.name, t.active, t.platform_plan, t.tier, t.pro_until, t.platform_notes, t.created_at,
+          t.theme, t.theme_a, t.theme_b,
           (select count(*) from users u where u.tenant_id = t.id and u.role = 'member' and u.active) as members,
           (select count(distinct s.user_id) from subscriptions s
              where s.tenant_id = t.id and s.kind = 'membership' and s.status = 'active'
@@ -65,13 +73,14 @@ def list_gyms(admin=Platform, db=Depends(get_db)):
 
 @router.post("/gyms", status_code=201)
 def create_gym(body: GymIn, admin=Platform, db=Depends(get_db)):
+    look = clean_theme(body.theme, body.theme_a, body.theme_b)
     try:
         with db.begin_nested():
             tenant_id = db.execute(
-                text("""insert into tenants (code, name, phone, address, platform_plan, tier, pro_until)
-                        values (:c, :n, :p, :a, :pp, :tier, :pu) returning id"""),
+                text("""insert into tenants (code, name, phone, address, platform_plan, tier, pro_until, theme, theme_a, theme_b)
+                        values (:c, :n, :p, :a, :pp, :tier, :pu, :theme, :theme_a, :theme_b) returning id"""),
                 {"c": body.code, "n": body.name.strip(), "p": body.phone, "a": body.address, "pp": body.platform_plan,
-                 "tier": body.tier,
+                 "tier": body.tier, **look,
                  "pu": date.today() + timedelta(days=body.pro_days) if body.tier == "pro" and body.pro_days else None},
             ).scalar()
     except IntegrityError:
@@ -97,6 +106,9 @@ def update_gym(gym_id: str, body: GymPatch, admin=Platform, db=Depends(get_db)):
     changes = body.model_dump(exclude_none=True)
     if changes.pop("clear_pro_until", False):
         changes["pro_until"] = None
+    a, b = changes.pop("theme_a", None), changes.pop("theme_b", None)
+    if "theme" in changes:
+        changes.update(clean_theme(changes.pop("theme"), a, b))
     if not changes:
         raise HTTPException(400, "Nothing to update")
     sets = ", ".join(f"{k} = :{k}" for k in changes)  # keys come from the model, not the request

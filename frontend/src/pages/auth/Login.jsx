@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AuthLayout } from '../../components/AuthLayout';
+import { useGymTheme } from '../../lib/theme';
 import { Segmented } from '../../components/ui';
 import { GYM_KEY, api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -42,6 +43,7 @@ export default function Login() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const gym = useGymLookup(code);
+  useGymTheme(gym ? gym.theme : null);
   const codeLocked = Boolean(params.code);
 
   async function submit(e) {

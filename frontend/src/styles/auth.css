@@ -14,9 +14,9 @@
   display: flex;
   flex-direction: column;
   background:
-    radial-gradient(120% 80% at 0% 0%, rgba(205, 162, 227, 0.16), transparent 55%),
-    radial-gradient(90% 60% at 100% 100%, rgba(255, 122, 69, 0.09), transparent 60%),
-    var(--bg-deep);
+    radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, var(--a) 22%, transparent), transparent 55%),
+    radial-gradient(90% 60% at 100% 100%, color-mix(in srgb, var(--b) 14%, transparent), transparent 60%),
+    var(--tile-base);
   border-right: 1px solid var(--line-soft);
 }
 .auth-brand .brand-word { font-size: 26px; }
@@ -29,7 +29,7 @@
 .auth-line[data-hidden='true'] { opacity: 0; transform: translateY(6px); position: absolute; inset: 0; }
 
 .auth-side { display: flex; flex-direction: column; padding: 32px clamp(28px, 5vw, 72px) 28px; }
-.auth-top { display: flex; justify-content: flex-end; min-height: 40px; align-items: center; }
+.auth-top { display: flex; justify-content: flex-end; min-height: 40px; align-items: center; gap: 10px; }
 .auth-form-wrap { width: 100%; max-width: 400px; margin: auto 0; padding: 36px 0; }
 .auth-form-wrap h1 { font-size: 34px; letter-spacing: -0.035em; }
 .auth-form-wrap .gym-tag { margin-top: 8px; color: var(--muted); font-size: 15px; min-height: 22px; }
@@ -54,7 +54,7 @@ input.pin-field::placeholder { letter-spacing: 0.3em; }
   .pulse-canvas { height: 64px; margin: 18px 0 0; }
   .auth-lines { display: none; }
   .auth-side { padding: 8px 20px 24px; }
-  .auth-top { display: none; }
+  .auth-top { min-height: 0; padding-top: 10px; }
   .auth-form-wrap { padding: 22px 0 30px; max-width: none; }
   .auth-form-wrap h1 { font-size: 28px; }
 }

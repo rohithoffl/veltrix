@@ -9,10 +9,13 @@ Prints sign-in details for the owner, a trainer and a member.
 import argparse
 import json
 import random
+import time as clock
+import uuid
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 
 from app.crypto import encrypt_phone, phone_hash
 from app.db import SessionLocal, run_migrations
@@ -37,6 +40,14 @@ def at(d: date, h: int, m: int = 0) -> datetime:
     return datetime.combine(d, time(h, m), IST)
 
 
+_T0 = clock.time()
+
+
+def step(msg: str) -> None:
+    """Progress line, printed straight away so a slow network never looks like a freeze."""
+    print(f"[{clock.time() - _T0:5.0f}s] {msg}", flush=True)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--code", default="demo")
@@ -49,7 +60,17 @@ def main() -> None:
     ap.add_argument("--reset", action="store_true", help="Delete this demo gym first (only gyms on the 'demo' platform plan)")
     args = ap.parse_args()
     rnd = random.Random(args.seed)
-    run_migrations()
+    step("Connecting to the database and checking tables…")
+    try:
+        run_migrations()
+    except OperationalError as e:
+        first = str(e.orig).strip().splitlines()[0] if getattr(e, "orig", None) else str(e).splitlines()[0]
+        raise SystemExit(
+            "\nCouldn't connect to the database: " + first + "\n"
+            "Check DATABASE_URL in this window: it must be the Supabase *Transaction pooler* URI (port 6543),\n"
+            "with your real database password in place of [YOUR-PASSWORD], and no brackets left in it."
+        )
+    step("Connected. Building the demo gym (about 2 to 4 minutes over the internet; please wait)…")
     db = SessionLocal()
     today = datetime.now(IST).date()
 
@@ -129,6 +150,7 @@ def main() -> None:
         members.append({"id": uid, "name": name, "joined": j, "phone": phone, "code": code})
     db.execute(text("update tenants set next_member_no = :n where id = :t"), {"n": args.members + 1, "t": t})
 
+    step("Members created. Adding a year of payments and invoices (the slowest step)…")
     # Subscriptions and payments, in date order so invoice numbers run chronologically.
     events = []
     for m in members:
@@ -171,6 +193,7 @@ def main() -> None:
     """), {"u": m["id"], "d": today}).first()]
 
     visit_rows, workout_rows, store_rows = [], [], []
+    step("Payments done. Adding 60 days of check-ins and workouts…")
     # Attendance for the last 60 days: morning and evening peaks, weekdays busier.
     for m in active:
         habit = rnd.uniform(0.25, 0.85)
@@ -213,6 +236,7 @@ def main() -> None:
         db.execute(text("""insert into workout_logs (tenant_id, user_id, session_date, kind, minutes, created_at)
                            values (:t, :u, :d, :k, :mi, :c)"""), workout_rows)
 
+    step("Adding trainer shifts…")
     # Trainer shifts for the last 30 days, one trainer on shift now.
     for idx, tr in enumerate(trainers):
         for back in range(30, 0, -1):
@@ -225,6 +249,7 @@ def main() -> None:
     db.execute(text("insert into trainer_shifts (tenant_id, trainer_id, clock_in) values (:t, :tr, now() - interval '2 hours')"),
                {"t": t, "tr": trainers[0]})
 
+    step("Adding the fridge store and sales…")
     # Fridge store with 30 days of sales.
     items = []
     for name, cat, price in STORE:
@@ -240,8 +265,8 @@ def main() -> None:
             when = at(d, rnd.choice([7, 8, 9, 19, 20]), rnd.randint(0, 59))
             if when > datetime.now(IST):
                 continue
-            store_rows.append({"t": t, "u": m["id"], "a": total * 100, "i": json.dumps(lines), "o": f"order_demo_{rnd.getrandbits(40):x}",
-                               "p": f"pay_demo_{rnd.getrandbits(40):x}", "w": when})
+            store_rows.append({"t": t, "u": m["id"], "a": total * 100, "i": json.dumps(lines), "o": f"order_demo_{uuid.uuid4().hex[:16]}",
+                               "p": f"pay_demo_{uuid.uuid4().hex[:16]}", "w": when})
     if store_rows:
         db.execute(text("""
             insert into payments (tenant_id, user_id, purpose, method, status, amount_paise, items, description,
@@ -249,6 +274,7 @@ def main() -> None:
             values (:t, :u, 'fridge', 'razorpay', 'paid', :a, cast(:i as jsonb), 'Fridge store', :o, :p, :w, :w)
         """), store_rows)
 
+    step("Adding coaching plans, check-ins and messages…")
     # Coaching: assign clients, profiles, plans, check-ins and messages.
     coached = rnd.sample(active, min(24, len(active)))
     for i, m in enumerate(coached):
@@ -285,6 +311,7 @@ def main() -> None:
                                values (:t, :m, :m, 'member', :b, now() - make_interval(hours => :h), now())"""),
                        {"t": t, "m": m["id"], "b": q, "h": rnd.randint(1, 30)})
 
+    step("Adding the demo member…")
     # A known demo member for walkthroughs: always active, coached by Tara, with a plan.
     if args.member_phone:
         from app.common import normalise_phone

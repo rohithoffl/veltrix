@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AuthLayout } from '../../components/AuthLayout';
+import { useGymTheme } from '../../lib/theme';
 import { GYM_KEY, api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useGymLookup } from './Login';
@@ -8,6 +9,7 @@ import { useGymLookup } from './Login';
 export default function Join() {
   const { code } = useParams();
   const gym = useGymLookup(code);
+  useGymTheme(gym ? gym.theme : null);
   const { signIn } = useAuth();
   const navigate = useNavigate();
   const [f, setF] = useState({ first_name: '', phone: '', pin: '', pin_again: '', consent: false, whatsapp_opt_in: false });

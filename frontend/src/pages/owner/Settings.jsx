@@ -6,6 +6,9 @@ import { api } from '../../lib/api';
 import { ago, rupees } from '../../lib/format';
 import { getPosition } from '../../lib/geo';
 import { useApi } from '../../lib/useApi';
+import { useAuth } from '../../lib/auth';
+import { useTheme } from '../../lib/theme';
+import { ThemePicker, themeBody } from '../../components/ThemePicker';
 import { Offers, Plans } from './SettingsPackages';
 import { WhatsAppSettings } from './SettingsWhatsApp';
 
@@ -18,13 +21,14 @@ export default function Settings() {
     <>
       <PageHead title="Settings" sub="Your gym's details, packages, offers, WhatsApp, location and team." />
       <Tabs value={tab} onChange={setTab} tabs={[
-        { key: 'gym', label: 'Gym and GST' }, { key: 'plans', label: 'Packages' }, { key: 'offers', label: 'Offers' },
+        { key: 'gym', label: 'Gym and GST' }, { key: 'look', label: 'Look' }, { key: 'plans', label: 'Packages' }, { key: 'offers', label: 'Offers' },
         { key: 'whatsapp', label: 'WhatsApp' }, { key: 'location', label: 'Location' }, { key: 'staff', label: 'Team' }, { key: 'join', label: 'Join link' },
       ]} />
       {s.error && <ErrorNote error={s.error} onRetry={s.reload} />}
       {!s.data ? <Skeleton height={300} /> : (
         <>
           {tab === 'gym' && <GymForm s={s} />}
+          {tab === 'look' && <Look />}
           {tab === 'plans' && <Plans />}
           {tab === 'offers' && <Offers />}
           {tab === 'whatsapp' && <WhatsAppSettings />}
@@ -258,6 +262,47 @@ function JoinLink({ s }) {
           <a className="btn secondary small" href={qr} download={`${s.code}-join-qr.png`}>Download QR</a>
         </div>
       )}
+    </section>
+  );
+}
+
+function Look() {
+  const { me, setMe } = useAuth();
+  const toast = useToast();
+  const current = me.gym?.theme || { key: 'veltrix', a: null, b: null };
+  const [look, setLook] = useState(current);
+  const [busy, setBusy] = useState(false);
+  const { mode, toggleMode, setTheme } = useTheme();
+  const saved = me.gym?.theme;
+  // Preview the whole app in the picked colours; go back to the saved ones when leaving this tab.
+  useEffect(() => {
+    setTheme(look);
+  }, [look, setTheme]);
+  useEffect(() => () => setTheme(saved), [saved, setTheme]);
+  async function save() {
+    setBusy(true);
+    try {
+      const theme = await api.put('/gym/theme', themeBody(look));
+      setMe({ ...me, gym: { ...me.gym, theme } });
+      toast('Colour scheme saved. Everyone at the gym sees it next time they open Veltrix.');
+    } catch (e) {
+      toast(e.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="panel stack" style={{ maxWidth: 760 }}>
+      <h3>Your gym's colours</h3>
+      <p className="small muted">Used across your gym's app, for staff and members, and on your sign-in and join links.</p>
+      <ThemePicker value={look} onChange={setLook} />
+      <div className="row-between">
+        <span className="small muted">You're viewing in {mode} mode. <button type="button" className="quiet small" onClick={toggleMode}>Switch to {mode === 'dark' ? 'light' : 'dark'}</button></span>
+        <span className="row">
+          <button type="button" className="ghost" onClick={() => setLook(current)} disabled={busy}>Reset</button>
+          <button type="button" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save colours'}</button>
+        </span>
+      </div>
     </section>
   );
 }

@@ -14,6 +14,7 @@ from ..security import (
 )
 from ..services.people import create_person, validate_password, validate_pin
 from ..services.whatsapp import send_welcome_background
+from ..themes import theme_out
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -22,7 +23,7 @@ GENERIC_FAIL = "Those details don't match our records"
 
 def _tenant_by_code(db, code: str):
     return db.execute(
-        text("select id, code, name, active from tenants where code = :c"),
+        text("select id, code, name, active, theme, theme_a, theme_b from tenants where code = :c"),
         {"c": (code or "").strip().lower()},
     ).mappings().first()
 
@@ -70,7 +71,7 @@ def gym_public(code: str, db=Depends(get_db)):
     t = _tenant_by_code(db, code)
     if t is None or not t["active"]:
         raise HTTPException(404, "We couldn't find a gym with that code")
-    return {"code": t["code"], "name": t["name"]}
+    return {"code": t["code"], "name": t["name"], "theme": theme_out(t)}
 
 
 def _login(db, request: Request, tenant, *, where: str, params: dict, secret: str, throttle_id: str, role_filter: str):
@@ -168,12 +169,13 @@ def me(user: User = AnyUser, db=Depends(get_db)):
     from ..tiers import FEATURES, tier_for
 
     tier = tier_for(db, user.tenant_id)
+    look = db.execute(text("select theme, theme_a, theme_b from tenants where id = :t"), {"t": user.tenant_id}).mappings().first()
     return {
         **dict(row),
         "id": user.id,
         "tier": tier,
         "features": sorted(FEATURES[tier]),
-        "gym": {"name": user.tenant_name, "code": user.tenant_code, "timezone": user.timezone},
+        "gym": {"name": user.tenant_name, "code": user.tenant_code, "timezone": user.timezone, "theme": theme_out(look)},
         "payments_enabled": settings.payments_enabled,
     }
 

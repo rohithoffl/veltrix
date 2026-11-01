@@ -1,5 +1,13 @@
 """
-WhatsApp messages through Meta's WhatsApp Cloud API.
+WhatsApp messages, through one of two providers:
+
+- **Meta WhatsApp Cloud API** (WHATSAPP_PHONE_NUMBER_ID / WHATSAPP_TOKEN), or a gym's own Meta number.
+- **Twilio** (TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN / TWILIO_WHATSAPP_FROM). Its free Sandbox needs no
+  Facebook account: good for demos. With TWILIO_CONTENT_SID_* set, approved Twilio templates are used;
+  without them the message is sent as plain text, which WhatsApp only delivers within 24 hours of the
+  member messaging the number (joining the Sandbox counts).
+
+If both are configured, a gym's own Meta number wins, then the shared Meta number, then Twilio.
 
 Messages a business starts must use a template that Meta has approved. Veltrix uses two (names come
 from the WA_TEMPLATE_* env vars; their exact wording is in DEPLOY.md):
@@ -25,6 +33,70 @@ from ..tiers import has_feature
 
 log = logging.getLogger("veltrix.whatsapp")
 GRAPH = "https://graph.facebook.com"
+
+
+TWILIO_API = "https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json"
+
+# Plain-text versions of the two templates, used by Twilio when no approved template is configured.
+TEXTS = {
+    "welcome": "Hi {0}, your membership account at {1} is ready. Your member ID is {2}. "
+               "Sign in any time to check in, see your plan and track your streak: {3}",
+    "renewal": "Hi {0}, your {1} membership ends on {2}. "
+               "Renew at the front desk or in the app to keep training without a break.",
+}
+
+
+def twilio_configured() -> bool:
+    return bool(settings.twilio_account_sid and settings.twilio_auth_token and settings.twilio_whatsapp_from)
+
+
+def channel(tenant: dict) -> dict:
+    """Which provider sends this gym's messages. source: 'own', 'shared', 'twilio' or 'none'."""
+    pid, token, source = credentials(tenant)
+    if source != "none":
+        return {"provider": "meta", "source": source, "pid": pid, "token": token}
+    if twilio_configured():
+        return {"provider": "twilio", "source": "twilio",
+                "sandbox": settings.twilio_whatsapp_from.endswith("+14155238886")}
+    return {"provider": "none", "source": "none"}
+
+
+def send(ch: dict, to10: str, kind: str, params: list[str]) -> tuple[bool, str, str]:
+    """Sends a welcome/renewal message (kind) through the gym's channel. Returns (ok, provider_id, detail)."""
+    if ch["provider"] == "meta":
+        template = settings.wa_template_welcome if kind == "welcome" else settings.wa_template_renewal
+        return send_template(ch["pid"], ch["token"], to10, template, params)
+    if ch["provider"] == "twilio":
+        return send_twilio(to10, kind, params)
+    return False, "", "WhatsApp is not connected"
+
+
+def send_twilio(to10: str, kind: str, params: list[str]) -> tuple[bool, str, str]:
+    import json as _json
+
+    content_sid = settings.twilio_content_sid_welcome if kind == "welcome" else settings.twilio_content_sid_renewal
+    data = {"From": settings.twilio_whatsapp_from, "To": f"whatsapp:+91{to10}"}
+    if content_sid:
+        data["ContentSid"] = content_sid
+        data["ContentVariables"] = _json.dumps({str(i + 1): str(p)[:200] for i, p in enumerate(params)})
+    else:
+        data["Body"] = TEXTS[kind].format(*params)
+    try:
+        r = requests.post(
+            TWILIO_API.format(sid=settings.twilio_account_sid),
+            auth=(settings.twilio_account_sid, settings.twilio_auth_token),
+            data=data,
+            timeout=15,
+        )
+    except requests.RequestException as e:
+        return False, "", f"Could not reach Twilio: {type(e).__name__}"
+    try:
+        body = r.json()
+    except ValueError:
+        body = {}
+    if r.ok:
+        return True, body.get("sid", ""), "sent"
+    return False, "", f"{body.get('code', r.status_code)}: {body.get('message', '')}"[:300]
 
 
 def credentials(tenant: dict) -> tuple[str, str, str]:
@@ -111,16 +183,15 @@ def notify_member(db, tenant_id: str, user_id: str, kind: str, ref: str, params:
         return "skipped:no_opt_in"
     if _already_sent(db, user_id, kind, ref):
         return "duplicate"
-    pid, token, source = credentials(tenant)
-    if source == "none":
+    ch = channel(tenant)
+    if ch["provider"] == "none":
         _log(db, tenant_id, user_id, kind, ref, "skipped", "WhatsApp is not connected")
         return "skipped:not_connected"
     phone = decrypt_phone(member["phone_enc"])
     if not phone:
         _log(db, tenant_id, user_id, kind, ref, "skipped", "No readable phone number")
         return "skipped:no_phone"
-    template = settings.wa_template_welcome if kind == "welcome" else settings.wa_template_renewal
-    ok, provider_id, detail = send_template(pid, token, phone, template, params)
+    ok, provider_id, detail = send(ch, phone, kind, params)
     _log(db, tenant_id, user_id, kind, ref, "sent" if ok else "failed", detail, provider_id)
     if not ok:
         log.warning("whatsapp %s to member %s failed: %s", kind, user_id, detail)

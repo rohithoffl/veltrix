@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Logo } from './Logo';
+import { ModeToggle } from './ModeToggle';
 import { PulseField } from './PulseField';
 
 const LINES = [
@@ -36,7 +37,7 @@ export function AuthLayout({ children, top }) {
         </div>
       </section>
       <section className="auth-side">
-        <div className="auth-top">{top}</div>
+        <div className="auth-top">{top}<ModeToggle /></div>
         <div className="auth-form-wrap">{children}</div>
         <footer className="auth-foot">
           <span>© 2026 Veltrix</span>

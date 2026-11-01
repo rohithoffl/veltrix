@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { rgbTriplet, useTheme } from '../lib/theme';
 
 /**
  * A dot-matrix strip where a rep-shaped pulse travels left to right: a dip (the descent),
@@ -6,6 +7,9 @@ import { useEffect, useRef } from 'react';
  * person prefers reduced motion.
  */
 export function PulseField({ className = 'pulse-canvas' }) {
+  const { scheme } = useTheme();
+  const A = rgbTriplet(scheme.a);
+  const B = rgbTriplet(scheme.b);
   const ref = useRef(null);
 
   useEffect(() => {
@@ -50,13 +54,13 @@ export function PulseField({ className = 'pulse-canvas' }) {
           const y = r * gap + gap / 2;
           const onLine = Math.abs(r - target) < 0.6;
           let alpha = 0.09;
-          let color = '205,162,227';
+          let color = A;
           let radius = 1.3;
           if (onLine) {
             alpha = 0.16 + lit * 0.84;
             radius = 1.5 + lit * 0.9;
             if (behind >= 0 && behind < 1.2) {
-              color = '255,122,69';
+              color = B;
               alpha = 1;
               radius = 2.8;
             }
@@ -81,7 +85,7 @@ export function PulseField({ className = 'pulse-canvas' }) {
       cancelAnimationFrame(raf);
       ro.disconnect();
     };
-  }, []);
+  }, [A, B]);
 
   return <canvas ref={ref} className={className} aria-hidden="true" />;
 }

@@ -9,19 +9,12 @@ import { useAuth, useFeature } from '../../lib/auth';
 import { ProLockModal } from '../../components/ProLock';
 import { METHOD_LABEL, date, paise, paiseCompact, plural } from '../../lib/format';
 import { useApi } from '../../lib/useApi';
+import { useTheme } from '../../lib/theme';
 
-const C = {
-  orchid: '#cda2e3',
-  plum: '#7d6690',
-  gold: '#f2c46d',
-  ember: '#ff7a45',
-  grid: '#2b252f',
-  axis: '#776f7e',
-};
 const MONTHS = { '01': 'January', '02': 'February', '03': 'March', '04': 'April', '05': 'May', '06': 'June', '07': 'July', '08': 'August', '09': 'September', '10': 'October', '11': 'November', '12': 'December' };
 const monthName = (key) => `${MONTHS[key.slice(5, 7)]} ${key.slice(0, 4)}`;
 
-const axisProps = { stroke: C.axis, tick: { fill: C.axis, fontSize: 12 }, tickLine: false, axisLine: false };
+
 
 function Tip({ active, payload, label, rows, hint = 'Click for details' }) {
   if (!active || !payload?.length) return null;
@@ -52,6 +45,9 @@ function pctChange(now, before) {
 }
 
 export default function Dashboard() {
+  const { chart } = useTheme();
+  const C = { orchid: chart.a, plum: chart.c, gold: chart.b, ember: chart.b, grid: chart.grid, axis: chart.axis };
+  const axisProps = { stroke: C.axis, tick: { fill: C.axis, fontSize: 12 }, tickLine: false, axisLine: false };
   const { me } = useAuth();
   const { data, error, reload } = useApi('/dashboard/overview', { poll: 120000 });
   const [drill, setDrill] = useState(null);
@@ -134,7 +130,7 @@ export default function Dashboard() {
                 <CartesianGrid vertical={false} stroke={C.grid} />
                 <XAxis dataKey="label" {...axisProps} />
                 <YAxis {...axisProps} tickFormatter={(v) => paiseCompact(v)} width={56} />
-                <Tooltip cursor={{ fill: 'rgba(205,162,227,0.07)' }} content={<Tip rows={(p) => [
+                <Tooltip cursor={{ fill: chart.cursor }} content={<Tip rows={(p) => [
                   ['Memberships', paise(p.membership), C.orchid], ['Personal training', paise(p.pt), C.plum], ['Store', paise(p.store), C.gold], ['Total', paise(p.total)],
                 ]} />} />
                 <Bar dataKey="membership" stackId="r" fill={C.orchid} />
@@ -174,8 +170,8 @@ export default function Dashboard() {
                 onClick={pick(checkins, (r) => openDrill({ kind: 'checkins', key: r.key, title: `Check-ins on ${date(r.key, { weekday: 'long', day: 'numeric', month: 'short' })}`, subtitle: `${r.visits} visits, ${r.qualified} counted towards streaks.` }))}>
                 <CartesianGrid vertical={false} stroke={C.grid} />
                 <XAxis dataKey="label" {...axisProps} interval={4} />
-                <YAxis {...axisProps} allowDecimals={false} width={44} />
-                <Tooltip cursor={{ fill: 'rgba(205,162,227,0.07)' }} content={<Tip rows={(p) => [['Visits', p.visits], ['Counted for streaks', p.qualified]]} />} />
+                <YAxis {...axisProps} allowDecimals={false} width={50} />
+                <Tooltip cursor={{ fill: chart.cursor }} content={<Tip rows={(p) => [['Visits', p.visits], ['Counted for streaks', p.qualified]]} />} />
                 <Bar dataKey="qualified" stackId="c" fill={C.orchid} />
                 <Bar dataKey={(r) => r.visits - r.qualified} name="other" stackId="c" fill={C.plum} radius={[4, 4, 0, 0]} />
               </BarChart>
@@ -195,8 +191,8 @@ export default function Dashboard() {
               <BarChart data={data.peak_hours} margin={{ top: 8, right: 4, left: -12, bottom: 0 }} barCategoryGap={2}
                 onClick={pick(data.peak_hours, (r) => openDrill({ kind: 'hour', key: r.key, title: `Arrivals around ${r.label}m`, subtitle: 'Last 30 days, newest first.' }))}>
                 <XAxis dataKey="label" {...axisProps} interval={2} />
-                <YAxis {...axisProps} allowDecimals={false} width={44} />
-                <Tooltip cursor={{ fill: 'rgba(205,162,227,0.07)' }} content={<Tip rows={(p) => [['Arrivals', p.visits]]} />} />
+                <YAxis {...axisProps} allowDecimals={false} width={50} />
+                <Tooltip cursor={{ fill: chart.cursor }} content={<Tip rows={(p) => [['Arrivals', p.visits]]} />} />
                 <Bar dataKey="visits" radius={[4, 4, 0, 0]}>
                   {data.peak_hours.map((h) => {
                     const max = Math.max(...data.peak_hours.map((x) => x.visits));
@@ -225,8 +221,8 @@ export default function Dashboard() {
                 onClick={pick(growth, (r) => openDrill({ kind: 'joined', key: r.key, title: `Joined in ${monthName(r.key)}`, subtitle: `${r.joined} new, ${r.active} active at month end.` }))}>
                 <CartesianGrid vertical={false} stroke={C.grid} />
                 <XAxis dataKey="label" {...axisProps} />
-                <YAxis {...axisProps} allowDecimals={false} width={44} />
-                <Tooltip cursor={{ fill: 'rgba(205,162,227,0.07)' }} content={<Tip rows={(p) => [['Joined', p.joined, C.plum], ['Active', p.active, C.orchid]]} />} />
+                <YAxis {...axisProps} allowDecimals={false} width={50} />
+                <Tooltip cursor={{ fill: chart.cursor }} content={<Tip rows={(p) => [['Joined', p.joined, C.plum], ['Active', p.active, C.orchid]]} />} />
                 <Bar dataKey="joined" fill={C.plum} radius={[4, 4, 0, 0]} />
                 <Line dataKey="active" stroke={C.orchid} strokeWidth={2.5} dot={{ r: 3, fill: C.orchid }} activeDot={{ r: 5 }} />
               </ComposedChart>
