@@ -312,14 +312,16 @@ What members get (Pro gyms only, and only members who ticked "Send me … on Wha
 - a **renewal reminder** a set number of days (default 7) before their membership ends, sent once, every
   morning at 10:00 IST.
 
-There are two ways to connect WhatsApp. **Use Option A now.** It needs no Facebook account.
+There are two ways to connect WhatsApp. **Use Option B (Meta) now that your Facebook login works.** It's
+free, messages come from a proper WhatsApp business number, and the same setup becomes the real one after
+the advance. Option A (Twilio) is the fallback if Meta is ever stuck.
 
 | | Option A: Twilio Sandbox | Option B: Meta directly |
 |---|---|---|
 | Facebook login needed | **No** (email and phone only) | Yes |
-| Cost | Free trial credit (currently $15, enough for thousands of test messages) | Free test number |
-| Who can receive | Any phone that first sends a "join" code to Twilio's number (renew every 3 days) | Up to 5 numbers you verify |
-| Good for | The demo, now | When you have a Facebook login |
+| Cost | Free trial credit (currently $15, enough for thousands of test messages) | **Free**: Meta's test number doesn't charge |
+| Who can receive | Any phone that first sends a "join" code to Twilio's number (renew every 3 days) | Up to 5 numbers you verify once |
+| Good for | Fallback | **The demo, now**, and going live later |
 | Going live for real members | Still needs a Facebook login on Meta's side (see "After the advance payment") | Same |
 
 You don't need ngrok for either.
@@ -375,10 +377,28 @@ The daily reminders are switched on in Part 11.
 
 ---
 
-### Option B: Meta directly (when you have a Facebook login)
+### Option B: Meta directly (free, recommended)
 
-Skip this for now. It's here for when your Facebook account is back, or someone you trust (a partner,
-or the gym owner for their own gym) can log in for you. If both are set up, Meta is used and Twilio is ignored.
+About 30 minutes, plus waiting for template approval. If both Meta and Twilio are set up, Meta is used and
+Twilio is ignored, so you can leave the `TWILIO_*` values empty.
+
+**What's free and what isn't**
+
+| | Free version (now) | Paid version (after the advance) |
+|---|---|---|
+| Sender | Meta's test number (`+1 555…`), shown as "Test Number" | Your own number with the name **Veltrix** or the gym's name |
+| Who receives | Only the **5 numbers** you add to the test list | Any member who opted in |
+| Cost | ₹0 | About ₹0.115 + GST per welcome or reminder (Meta's India utility rate) |
+| Needs | A Facebook login | A spare SIM, a payment method, and business verification for more than 250 people a day |
+
+So for now: put your own number, the client's number and up to 3 demo phones on the test list. Messages
+to anyone else (the demo gym's made-up members) are refused by Meta and show as **Failed: not on the
+allowed list** under Recent messages. That's expected and costs nothing.
+
+Before you start, make sure you can log in at **developers.facebook.com** and **business.facebook.com**
+with your recovered Facebook account, and that two-factor login is on (Facebook → Settings → Accounts
+Centre → Password and security). Meta often blocks new developer accounts on a freshly recovered profile
+for a day or two; if it says your account can't create apps yet, wait and retry.
 
 #### B1. Create the Meta app and get the test number
 
@@ -446,6 +466,18 @@ If you picked **English (US)** instead of **English**, set `WA_TEMPLATE_LANG` to
 ✅ Check: the welcome message arrives on your WhatsApp. If it fails, the error under **Recent messages**
 says what to fix (most often: number not on the test list, or template not approved yet).
 
+**B5. Test it the way a member gets it**
+
+1. Make sure a demo phone's number is on the test list (B1 step 2).
+2. Open the demo gym's join link on that phone, join with that number and **tick** "Send me updates on
+   WhatsApp". The welcome message arrives within seconds.
+3. For the renewal reminder: as the owner, record a payment for that member on a package that ends
+   within the next 7 days (or raise **Settings → WhatsApp → Days before the end date**), then run the **Daily jobs** workflow by hand: GitHub →
+   **Actions** → **Daily jobs** → **Run workflow** (Part 11). The reminder arrives.
+
+**When the advance comes:** follow "WhatsApp with a real number" at the end. You keep the same app,
+token and templates; you add a real number and a payment method, and change one value on Render.
+
 ---
 
 ## Part 11. Scheduled jobs: keep the servers awake, send reminders (5 min)
@@ -480,15 +512,13 @@ GitHub sometimes delays scheduled runs by a few minutes, so still open the app 2
    - **Colour scheme**: pick one of the 8 presets, or **Custom** and enter the gym's two brand colours
      (main and highlight, e.g. from their logo or signboard). The preview below the swatches shows how
      buttons and tiles will look. Their staff app, member app, sign-in page (`/g/<code>`) and join link
-     all use it. You or the owner can change it any time later.
+     all use it. Only you can change it later (platform console → click the gym); gym staff and
+     members can't.
    - Owner name, email and a temporary password.
 2. Send the owner the sign-in details it shows.
 3. With the owner (or on their behalf), do their first-day setup:
    - **Settings → Location**: stand in the middle of the gym floor → **Use my location** → **Save**.
    - **Settings → Gym and GST**: address, phone, GSTIN (leave empty if not registered).
-   - **Settings → Look**: if they want different colours from the ones picked at onboarding, click a
-     scheme. The whole app previews it straight away; **Save colours** to keep it, or leave the tab to
-     undo.
    - **Settings → Packages**: edit the starter packages to their real ones. For "12 months + 2 months
      free": Length 12 **Months**, Free months 2. For "9 months + 1 free": Length 9, Free months 1. Add
      benefits members should see (guest passes, locker, diet consultation).
@@ -503,7 +533,7 @@ GitHub sometimes delays scheduled runs by a few minutes, so still open the app 2
 
 | What | Who decides | Where |
 |---|---|---|
-| Colour scheme of a gym | Owner (Settings → Look) or you (platform console → the gym) | Saved on the gym; everyone at that gym sees it |
+| Colour scheme of a gym | **Only you** (platform console → click the gym → Colour scheme) | Saved on the gym; everyone at that gym sees it after a refresh |
 | Dark or light mode | Each person, on their own device | Sun/moon button: sidebar bottom on a laptop, top bar on a phone, top right on sign-in pages |
 
 The Veltrix sign-in page (`APP_URL/login`) and your platform console always use the Veltrix colours.
@@ -530,9 +560,10 @@ Pro screens just lock until they upgrade again.
 **Suggested flow (15 minutes)**
 1. Sign-in screen, then the owner dashboard. Click a revenue bar, then a member in the list.
    Tap the sun/moon button to show light mode, then back.
-   **Settings → Look** → click **Ocean**, then **Sunset**: the whole app recolours live. Pick the one
-   closest to the client's brand (or **Custom** with their colours) and **Save colours**. Then
-   open `APP_URL/g/demo` on your phone: the member sign-in uses the same colours.
+   In a second browser tab, open your platform console → click the demo gym → pick the scheme closest
+   to the client's brand (or **Custom** with their colours) → **Save**. Refresh the owner tab: the whole
+   app is in their colours. Open `APP_URL/g/demo` on your phone: the member sign-in matches.
+   Explain that each gym gets its own colours, set by Veltrix during onboarding.
 2. **Settings → Packages** ("12 months + 2 free", "9 months + 1 free") and **Offers** (Diwali).
 3. **Record payment** for Priya → pick "9 months + 1 free" → tap the Diwali offer → show the end date
    update → save → open the GST invoice PDF.

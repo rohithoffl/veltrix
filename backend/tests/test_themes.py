@@ -1,4 +1,4 @@
-"""Gym colour schemes: chosen at onboarding, changeable by Veltrix and the owner, visible before sign-in."""
+"""Gym colour schemes: chosen at onboarding, changeable only by the Veltrix team, visible before sign-in."""
 from .conftest import auth
 
 
@@ -27,9 +27,10 @@ def test_custom_scheme_needs_two_valid_colours(client, gym, platform_token):
     assert client.get(f"/auth/gym/{gym.code}").json()["theme"] == {"key": "custom", "a": "#ff7a45", "b": "#3d7bff"}
 
 
-def test_owner_can_change_scheme_but_not_trainer(client, gym):
-    assert client.put("/gym/theme", headers=auth(gym.trainer), json={"theme": "forest"}).status_code == 403
-    r = client.put("/gym/theme", headers=auth(gym.owner), json={"theme": "forest"})
-    assert r.json() == {"key": "forest", "a": None, "b": None}
+def test_only_the_platform_can_change_the_scheme(client, gym, platform_token):
+    for who in (gym.owner, gym.trainer):
+        assert client.put("/gym/theme", headers=auth(who), json={"theme": "forest"}).status_code in (404, 405)
+    assert client.patch("/platform/gyms/%s" % gym.id, headers=auth(gym.owner), json={"theme": "forest"}).status_code in (401, 403)
+    assert client.patch(f"/platform/gyms/{gym.id}", headers=auth(platform_token), json={"theme": "forest"}).status_code == 200
     m = gym.join()
     assert client.get("/auth/me", headers=auth(m["token"])).json()["gym"]["theme"]["key"] == "forest"

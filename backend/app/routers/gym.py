@@ -12,7 +12,6 @@ from ..services.billing import get_plan
 from ..services.offers import bonus_text, offer_text, offers_for, period_end, plan_length, public_offer, quote, validate_offer_payload
 from ..config import settings
 from ..db import get_db
-from ..themes import clean_theme
 from ..tiers import effective_tier
 from ..security import AdminUser, AnyUser, User
 
@@ -315,20 +314,4 @@ def update_offer(offer_id: str, body: OfferIn, user: User = AdminUser, db=Depend
     return {"ok": True}
 
 
-# ---------------------------------------------------------------- colour scheme
-
-class ThemeIn(BaseModel):
-    theme: str = Field(..., max_length=20)
-    theme_a: str | None = Field(None, max_length=7)
-    theme_b: str | None = Field(None, max_length=7)
-
-
-@router.put("/theme")
-def put_theme(body: ThemeIn, user: User = AdminUser, db=Depends(get_db)):
-    """The owner can change the colour scheme picked when the gym was set up."""
-    look = clean_theme(body.theme, body.theme_a, body.theme_b)
-    db.execute(text("update tenants set theme = :theme, theme_a = :theme_a, theme_b = :theme_b where id = :t"),
-               {**look, "t": user.tenant_id})
-    audit(db, user.tenant_id, user.id, "gym.theme_updated", details=look)
-    db.commit()
-    return {"key": look["theme"], "a": look["theme_a"] or None, "b": look["theme_b"] or None}
+# The colour scheme is set only by the Veltrix team (platform console), not by gym staff.
