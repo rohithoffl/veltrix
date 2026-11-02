@@ -95,8 +95,12 @@ def test_paused_gym_blocks_access(client, gym, platform_token):
 def test_roles_are_enforced(client, gym):
     m = gym.join()
     assert client.get("/members", headers=auth(m["token"])).status_code == 403
-    assert client.get("/members", headers=auth(gym.trainer)).status_code == 403
-    assert client.get("/dashboard/overview", headers=auth(gym.trainer)).status_code == 403
+    assert client.get("/dashboard/overview", headers=auth(m["token"])).status_code == 403
+    # Trainers see members and the dashboard (see test_trainers.py) but not money or account controls.
+    assert client.post("/billing/payments", headers=auth(gym.trainer), json={"member_id": m["id"], "plan_id": gym.plans["Monthly"]["id"], "method": "cash"}).status_code == 403
+    assert client.get("/billing/payments", headers=auth(gym.trainer)).status_code == 403
+    assert client.post(f"/members/{m['id']}/reset-pin", headers=auth(gym.trainer)).status_code == 403
+    assert client.patch(f"/members/{m['id']}", headers=auth(gym.trainer), json={"active": False}).status_code == 403
     assert client.get("/coach/today", headers=auth(m["token"])).status_code == 403
     assert client.get("/platform/gyms", headers=auth(gym.owner)).status_code == 403
 

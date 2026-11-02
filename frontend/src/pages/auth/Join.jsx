@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AuthLayout } from '../../components/AuthLayout';
+import { InstallPrompt } from '../../components/InstallPrompt';
 import { useGymTheme } from '../../lib/theme';
 import { GYM_KEY, api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -53,6 +54,7 @@ export default function Join() {
 
   return (
     <AuthLayout>
+      {gym && <InstallPrompt gymName={gym.name} />}
       <h1>Join {gym ? gym.name : 'your gym'}</h1>
       <p className="gym-tag">Sign up from your phone. Nothing to install.</p>
       <form className="auth-form" onSubmit={submit}>

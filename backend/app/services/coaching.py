@@ -12,13 +12,16 @@ from ..security import User
 PROFILE_FIELDS = ("age", "sex", "height_cm", "weight_kg", "goal", "experience", "days_per_week", "diet", "conditions", "pains")
 
 
-def coach_scope_sql(user: User, alias: str = "u") -> tuple[str, dict]:
-    """Trainers see their assigned members; owners see every member."""
-    if user.role == "admin":
-        return f"{alias}.tenant_id = :scope_t and {alias}.role = 'member'", {"scope_t": user.tenant_id}
+def coach_scope_sql(user: User, alias: str = "u", mine: bool = False) -> tuple[str, dict]:
+    """
+    Owners and trainers can coach any member of their gym. `mine` narrows it to the members assigned to
+    this person (for a trainer's "My clients" list and queue).
+    """
+    cond = f"{alias}.tenant_id = :scope_t and {alias}.role = 'member'"
+    if not mine:
+        return cond, {"scope_t": user.tenant_id}
     return (
-        f"{alias}.tenant_id = :scope_t and {alias}.role = 'member' and exists "
-        f"(select 1 from coach_assignments ca where ca.member_id = {alias}.id and ca.trainer_id = :scope_c)",
+        f"{cond} and exists (select 1 from coach_assignments ca where ca.member_id = {alias}.id and ca.trainer_id = :scope_c)",
         {"scope_t": user.tenant_id, "scope_c": user.id},
     )
 
@@ -30,8 +33,27 @@ def ensure_client(db, user: User, member_id: str) -> dict:
         {"m": member_id, **params},
     ).mappings().first()
     if row is None:
-        raise HTTPException(404, "This member is not one of your clients")
+        raise HTTPException(404, "Member not found in this gym")
     return dict(row)
+
+
+def save_member_profile(db, tenant_id: str, user_id: str, data: dict) -> None:
+    """Questionnaire answers, from the member themselves or entered by staff at onboarding."""
+    db.execute(
+        text("""
+            insert into member_profiles (user_id, tenant_id, age, sex, height_cm, weight_kg, goal, experience,
+                                         days_per_week, diet, conditions, pains, notes, updated_at)
+            values (:u, :t, :age, :sex, :height_cm, :weight_kg, :goal, :experience, :days_per_week, :diet,
+                    :conditions, :pains, :notes, now())
+            on conflict (user_id) do update set age = excluded.age, sex = excluded.sex,
+              height_cm = excluded.height_cm, weight_kg = excluded.weight_kg, goal = excluded.goal,
+              experience = excluded.experience, days_per_week = excluded.days_per_week, diet = excluded.diet,
+              conditions = excluded.conditions, pains = excluded.pains,
+              notes = case when excluded.notes = '' then member_profiles.notes else excluded.notes end,
+              updated_at = now()
+        """),
+        {"notes": "", **data, "u": user_id, "t": tenant_id},
+    )
 
 
 def system_message(db, tenant_id: str, member_id: str, body: str) -> None:

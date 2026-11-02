@@ -22,6 +22,10 @@ from app.db import SessionLocal, run_migrations
 from app.plan_engine import generate
 from app.security import hash_secret
 from app.services.billing import issue_invoice
+from app.routers.attendance import save_streak
+from app.services.gamification import add_default_rewards, award_badges, award_rewards
+from app.services.levels import check_challenges, record_pr
+from app.services.streaks import Streak, count_day
 from app.services.offers import bonus_text, period_end, plan_length
 from app.services.coaching import create_plan, week_start
 
@@ -89,6 +93,10 @@ def main() -> None:
         returning id
     """), {"c": args.code, "n": args.name}).scalar())
     db.execute(text("insert into gym_locations values (:t, 'Iron Temple, Indiranagar', 12.9784, 77.6408, 80)"), {"t": t})
+    add_default_rewards(db, t)
+    db.execute(text("""insert into rewards (tenant_id, name, kind, threshold, gift, gift_text) values
+                       (:t, '30-day streak', 'streak', 30, 'store_item', 'A free shake or drink from the fridge'),
+                       (:t, '100 visits', 'visits', 100, 'custom', 'A free Iron Temple T-shirt')"""), {"t": t})
 
     # The demo gym shows off packages: "9 months + 1 free" and "12 months + 2 free", plus benefits.
     demo_plans = [
@@ -196,9 +204,9 @@ def main() -> None:
     step("Payments done. Adding 60 days of check-ins and workouts…")
     # Attendance for the last 60 days: morning and evening peaks, weekdays busier.
     for m in active:
-        habit = rnd.uniform(0.25, 0.85)
+        habit = 0.95 if rnd.random() < 0.18 else rnd.uniform(0.25, 0.85)  # a few very regular members
         slot = rnd.choice([6, 6, 7, 7, 8, 9, 17, 18, 18, 19, 19, 20, 21])
-        streak, longest, last_q = 0, 0, None
+        st = Streak()
         for back in range(60, -1, -1):
             d = today - timedelta(days=back)
             if d < m["joined"]:
@@ -219,12 +227,9 @@ def main() -> None:
             for _ in range(rnd.randint(2, 5) if qualified else rnd.randint(0, 2)):
                 workout_rows.append({"t": t, "u": m["id"], "d": d, "k": rnd.choice(["strength", "strength", "cardio", "hiit"]), "mi": rnd.randint(8, 25), "c": entered})
             if qualified:
-                streak = streak + 1 if last_q == d - timedelta(days=1) else 1
-                longest = max(longest, streak)
-                last_q = d
-        if last_q:
-            db.execute(text("""insert into member_streaks values (:u, :t, :c, :l, :d)"""),
-                       {"u": m["id"], "t": t, "c": streak, "l": longest, "d": last_q})
+                st = count_day(st, d, rest=2)
+        if st.last:
+            save_streak(db, t, m["id"], st)
 
     # Sent in batches: one round trip per few hundred rows instead of one per row (matters over the internet).
     if visit_rows:
@@ -299,11 +304,11 @@ def main() -> None:
             w += rnd.uniform(-0.8, 0.3) if prof["goal"] == "lose_fat" else rnd.uniform(-0.2, 0.4)
             replied = k > 1 or rnd.random() < 0.4
             db.execute(text("""
-                insert into checkins (tenant_id, user_id, week_of, weight_kg, workouts_done, workouts_planned, note, replied_at, created_at)
-                values (:t, :u, :w, :kg, :d, :p, :n, :r, :c)
+                insert into checkins (tenant_id, user_id, week_of, weight_kg, workouts_done, workouts_planned, note, replied_at, replied_by, created_at)
+                values (:t, :u, :w, :kg, :d, :p, :n, :r, :rb, :c)
             """), {"t": t, "u": m["id"], "w": wk, "kg": round(w, 1), "d": rnd.randint(1, prof["days_per_week"]), "p": prof["days_per_week"],
                    "n": rnd.choice(["", "", "Felt strong this week", "Missed Thursday, work travel", "Knees felt better", "Sleep was poor"]),
-                   "r": at(wk + timedelta(days=1), 10) if replied else None, "c": at(wk, 21)})
+                   "r": at(wk + timedelta(days=1), 10) if replied else None, "rb": tr if replied else None, "c": at(wk, 21)})
         if rnd.random() < 0.5:
             q = rnd.choice(["Can I swap rice for roti at lunch?", "Can I move Thursday legs to Friday?", "Is black coffee okay before training?",
                             "How much water should I drink?", "My lower back is sore after deadlifts, what should I do?"])
@@ -335,6 +340,43 @@ def main() -> None:
                {"t": t, "u": demo, "p": plans["Quarterly"]["id"], "s": today - timedelta(days=50), "e": today + timedelta(days=39), "pay": pay})
     issue_invoice(db, t, pay)
     db.execute(text("insert into coach_assignments (member_id, tenant_id, trainer_id) values (:m, :t, :tr)"), {"m": demo, "t": t, "tr": trainers[0]})
+    step("Personal records, a monthly challenge, XP and badges…")
+    month_start = today.replace(day=1)
+    month_end = ((month_start + timedelta(days=32)).replace(day=1)) - timedelta(days=1)
+    db.execute(text("""insert into challenges (tenant_id, name, kind, target, starts_on, ends_on, reward_text)
+                       values (:t, :n, 'counted_days', 16, :s, :e, 'A free protein shake')"""),
+               {"t": t, "n": f"16 workouts in {month_start:%B}", "s": month_start, "e": month_end})
+    lifts = {"squat": (40, 140), "bench": (30, 110), "deadlift": (50, 180), "pullups": (2, 20), "run_5k": (1380, 2100)}
+    for m in rnd.sample(active, min(45, len(active))):
+        for ex in rnd.sample(list(lifts), 2):
+            lo, hi = lifts[ex]
+            v = rnd.uniform(lo, hi)
+            for k in range(rnd.randint(1, 3)):  # oldest first, each a little better
+                if ex == "run_5k":
+                    val = round(v * 0.97 ** k)
+                elif ex == "pullups":
+                    val = round(v) + k
+                else:
+                    val = round(v * 1.05 ** k / 2.5) * 2.5
+                record_pr(db, t, m["id"], ex, val, None, today - timedelta(days=40 - 12 * k), "", trainers[0])
+    for m in rnd.sample(active, 6):
+        db.execute(text("update users set leaderboard = 'hidden' where id = :u"), {"u": m["id"]})
+    db.execute(text("""
+        insert into xp_events (tenant_id, user_id, kind, ref, points, created_at)
+        select tenant_id, user_id, 'visit', session_date::text, 10, entered_at from attendance_sessions where tenant_id = :t
+        union all
+        select tenant_id, user_id, 'counted_day', session_date::text, 15, entered_at from attendance_sessions where tenant_id = :t and qualified
+        union all
+        select tenant_id, user_id, 'checkin', week_of::text, 20, created_at from checkins where tenant_id = :t
+        union all
+        select tenant_id, user_id, 'renewal', id::text, 50, paid_at from payments
+          where tenant_id = :t and status = 'paid' and purpose in ('membership', 'pt') and user_id is not null
+        on conflict do nothing
+    """), {"t": t})
+    for m in active:
+        award_badges(db, t, m["id"], "Asia/Kolkata")
+        award_rewards(db, t, m["id"], today)
+        check_challenges(db, t, m["id"], today)
     db.commit()
     db.close()
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { InstallPrompt } from '../../components/InstallPrompt';
 import { AuthLayout } from '../../components/AuthLayout';
 import { useGymTheme } from '../../lib/theme';
 import { Segmented } from '../../components/ui';
@@ -36,7 +37,8 @@ export default function Login() {
   const navigate = useNavigate();
   const [mode, setMode] = useState('member');
   const [code, setCode] = useState(params.code || readGym());
-  const [phone, setPhone] = useState('');
+  const [search] = useSearchParams();
+  const [phone, setPhone] = useState((search.get('phone') || '').replace(/\D/g, '').slice(-10));
   const [pin, setPin] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -73,6 +75,7 @@ export default function Login() {
 
   return (
     <AuthLayout top={<Link to="/platform/login" className="small faint">Veltrix team</Link>}>
+      {codeLocked && gym && <InstallPrompt gymName={gym.name} force={search.get('welcome') === '1'} />}
       <h1>Sign in</h1>
       <p className="gym-tag">
         {gym ? <>to <strong>{gym.name}</strong></> : 'Use the gym code your gym gave you.'}

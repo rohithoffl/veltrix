@@ -7,6 +7,8 @@ import { ago, rupees } from '../../lib/format';
 import { getPosition } from '../../lib/geo';
 import { useApi } from '../../lib/useApi';
 import { Offers, Plans } from './SettingsPackages';
+import { Rewards } from './SettingsRewards';
+import { Challenges } from './SettingsChallenges';
 import { WhatsAppSettings } from './SettingsWhatsApp';
 
 export default function Settings() {
@@ -16,9 +18,9 @@ export default function Settings() {
   const s = useApi('/gym/settings');
   return (
     <>
-      <PageHead title="Settings" sub="Your gym's details, packages, offers, WhatsApp, location and team." />
+      <PageHead title="Settings" sub="Your gym's details, packages, offers, rewards, WhatsApp, location and team." />
       <Tabs value={tab} onChange={setTab} tabs={[
-        { key: 'gym', label: 'Gym and GST' }, { key: 'plans', label: 'Packages' }, { key: 'offers', label: 'Offers' },
+        { key: 'gym', label: 'Gym and GST' }, { key: 'plans', label: 'Packages' }, { key: 'offers', label: 'Offers' }, { key: 'rewards', label: 'Rewards' }, { key: 'challenges', label: 'Challenges' },
         { key: 'whatsapp', label: 'WhatsApp' }, { key: 'location', label: 'Location' }, { key: 'staff', label: 'Team' }, { key: 'join', label: 'Join link' },
       ]} />
       {s.error && <ErrorNote error={s.error} onRetry={s.reload} />}
@@ -27,6 +29,8 @@ export default function Settings() {
           {tab === 'gym' && <GymForm s={s} />}
           {tab === 'plans' && <Plans />}
           {tab === 'offers' && <Offers />}
+          {tab === 'rewards' && <Rewards />}
+          {tab === 'challenges' && <Challenges />}
           {tab === 'whatsapp' && <WhatsAppSettings />}
           {tab === 'location' && <Location s={s} />}
           {tab === 'staff' && <Staff />}
@@ -49,7 +53,7 @@ function GymForm({ s }) {
       await api.put('/gym/settings', {
         name: f.name, phone: f.phone, address: f.address, gstin: f.gstin, gst_rate: Number(f.gst_rate),
         prices_include_gst: f.prices_include_gst, invoice_prefix: f.invoice_prefix.toUpperCase(), timezone: f.timezone,
-        autopilot_plans: f.autopilot_plans,
+        autopilot_plans: f.autopilot_plans, streak_rest_days: Number(f.streak_rest_days),
       });
       toast('Settings saved');
       s.reload();
@@ -79,6 +83,21 @@ function GymForm({ s }) {
         </div>
         <label className="check"><input type="checkbox" checked={f.prices_include_gst} onChange={set('prices_include_gst')} />Plan prices already include GST</label>
         <p className="small muted">Invoice numbers look like {f.invoice_prefix || 'VX'}/2026-27/0001 and restart each financial year.</p>
+      </div>
+      <div className="stack">
+        <h3>Streaks</h3>
+        <label className="field" style={{ maxWidth: 360 }}>Rest days allowed in any 7 days
+          <select value={f.streak_rest_days} onChange={set('streak_rest_days')} aria-label="Rest days allowed in any 7 days">
+            <option value="0">None: train every day</option>
+            <option value="1">1 day a week</option>
+            <option value="2">2 days a week (recommended)</option>
+            <option value="3">3 days a week</option>
+          </select>
+        </label>
+        <p className="small muted">
+          {Number(f.streak_rest_days) === 0 ? 'A day without a counted workout breaks the streak (a streak freeze can cover it).'
+            : `Members can rest any ${f.streak_rest_days} day${Number(f.streak_rest_days) === 1 ? '' : 's'} in any 7 days, together or apart (weekends, or Tuesday and Friday). A ${Number(f.streak_rest_days) + 1}${Number(f.streak_rest_days) + 1 === 2 ? 'nd' : Number(f.streak_rest_days) + 1 === 3 ? 'rd' : 'th'} rest day in 7 breaks the streak unless they have a streak freeze. Every 14 counted days earn a freeze (2 at most).`}
+        </p>
       </div>
       <div className="panel row-between" style={{ background: 'var(--bg-deep)' }}>
         <span>

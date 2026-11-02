@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ErrorNote, Modal, PageHead, PageSkeleton, Person, useToast } from '../../components/ui';
+import { ErrorNote, Modal, PageHead, PageSkeleton, Person, Segmented, useToast } from '../../components/ui';
 import { useAuth } from '../../lib/auth';
 import { api } from '../../lib/api';
 import { ago, shortDate } from '../../lib/format';
@@ -10,7 +10,9 @@ export default function Today() {
   const { me } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
-  const t = useApi('/coach/today', { poll: 45000 });
+  const trainer = me.role === 'trainer';
+  const [scope, setScope] = useState('gym');
+  const t = useApi(`/coach/today?scope=${scope}`, { poll: 45000 });
   const [replying, setReplying] = useState(null);
   const [text, setText] = useState('');
 
@@ -31,14 +33,15 @@ export default function Today() {
   }
 
   const tiles = [
-    ['Clients', k.clients], ['Plans to review', k.needs_review, k.needs_review > 0],
+    [scope === 'gym' ? 'Members' : 'My clients', k.clients], ['Plans to review', k.needs_review, k.needs_review > 0],
     ['Unread messages', k.unread_messages, k.unread_messages > 0], ['Check-ins to answer', k.checkins_to_answer, k.checkins_to_answer > 0],
   ];
 
   return (
     <>
-      <PageHead title="Today" sub={me.role === 'admin' ? 'Coaching across every member of the gym.' : 'Your clients, and what they need from you.'}>
-        <Link className="btn secondary" to="/clients">All clients</Link>
+      <PageHead title="Coaching" sub={scope === 'gym' ? 'Coaching across every member of the gym.' : 'The members assigned to you, and what they need.'}>
+        {trainer && <Segmented label="Whose members" value={scope} onChange={setScope} options={[{ value: 'gym', label: 'Whole gym' }, { value: 'mine', label: 'My clients' }]} />}
+        {!trainer && <Link className="btn secondary" to="/clients">All clients</Link>}
       </PageHead>
       <section className="kpi-strip">
         {tiles.map(([label, v, hot]) => (

@@ -10,6 +10,7 @@ from ..common import audit, parse_uuid
 from ..db import get_db
 from ..security import current_platform_admin
 from ..services.people import create_person
+from ..services.gamification import add_default_rewards
 from ..themes import clean_theme
 
 router = APIRouter(prefix="/platform", tags=["platform"])
@@ -95,6 +96,7 @@ def create_gym(body: GymIn, admin=Platform, db=Depends(get_db)):
                     values (:t, :n, :k, :d, :m, :p, :s, :b, :bf)"""),
             {"t": tenant_id, "n": name, "k": kind, "d": months * 30, "m": months, "p": price, "s": sort, "b": bonus, "bf": benefits},
         )
+    add_default_rewards(db, tenant_id)
     audit(db, tenant_id, None, "platform.gym_created", body.code, {"by": admin.email})
     db.commit()
     return {"id": tenant_id, "code": body.code, "owner_id": owner["id"]}

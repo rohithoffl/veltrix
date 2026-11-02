@@ -12,8 +12,10 @@ from ..common import today_for
 from ..db import get_db
 from ..tiers import require_feature
 from ..plan_engine.library import CONDITIONS, DIET_LABELS, GOAL_LABELS, PAINS
-from ..security import MemberUser, User
-from ..services.coaching import autopilot_from_profile, week_start
+from ..security import AnyUser, MemberUser, User
+from ..services.coaching import autopilot_from_profile, save_member_profile, week_start
+from ..services.gamification import award_badges
+from ..services.levels import add_xp
 from ..services.pdf import plan_pdf
 
 router = APIRouter(prefix="/coaching", tags=["coaching"])
@@ -60,7 +62,7 @@ class MessageIn(BaseModel):
 
 
 @router.get("/questions")
-def questions(user: User = MemberUser):
+def questions(user: User = AnyUser):
     return {
         "goals": GOAL_LABELS,
         "diets": DIET_LABELS,
@@ -84,19 +86,7 @@ def get_profile(user: User = MemberUser, db=Depends(get_db)):
 @router.put("/profile")
 def save_profile(body: ProfileIn, user: User = MemberUser, db=Depends(get_db)):
     """Saving the questionnaire builds a fresh plan."""
-    db.execute(
-        text("""
-            insert into member_profiles (user_id, tenant_id, age, sex, height_cm, weight_kg, goal, experience,
-                                         days_per_week, diet, conditions, pains, updated_at)
-            values (:u, :t, :age, :sex, :height_cm, :weight_kg, :goal, :experience, :days_per_week, :diet,
-                    :conditions, :pains, now())
-            on conflict (user_id) do update set age = excluded.age, sex = excluded.sex,
-              height_cm = excluded.height_cm, weight_kg = excluded.weight_kg, goal = excluded.goal,
-              experience = excluded.experience, days_per_week = excluded.days_per_week, diet = excluded.diet,
-              conditions = excluded.conditions, pains = excluded.pains, updated_at = now()
-        """),
-        {**body.model_dump(), "u": user.id, "t": user.tenant_id},
-    )
+    save_member_profile(db, user.tenant_id, user.id, body.model_dump())
     result = autopilot_from_profile(db, user.tenant_id, user.id, today_for(user.timezone))
     db.commit()
     return result
@@ -164,6 +154,8 @@ def save_checkin(body: CheckinIn, user: User = MemberUser, db=Depends(get_db)):
         {"t": user.tenant_id, "u": user.id, "w": week, "kg": body.weight_kg, "done": body.workouts_done,
          "plan": planned, "n": body.note.strip()},
     )
+    add_xp(db, user.tenant_id, user.id, "checkin", week.isoformat())
+    award_badges(db, user.tenant_id, user.id, user.timezone)
     db.commit()
     return {"ok": True, "week_of": week.isoformat()}
 

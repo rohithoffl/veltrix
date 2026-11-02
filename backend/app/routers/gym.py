@@ -30,6 +30,7 @@ class SettingsIn(BaseModel):
     invoice_prefix: str = Field("VX", pattern=r"^[A-Z0-9]{1,8}$")
     timezone: str = "Asia/Kolkata"
     autopilot_plans: bool = True
+    streak_rest_days: int = Field(2, ge=0, le=3)
 
     @field_validator("timezone")
     @classmethod
@@ -98,7 +99,7 @@ def get_settings(user: User = AdminUser, db=Depends(get_db)):
     row = db.execute(
         text("""
             select code, name, phone, address, gstin, gst_rate, prices_include_gst, invoice_prefix,
-                   timezone, autopilot_plans, platform_plan, tier, pro_until
+                   timezone, autopilot_plans, platform_plan, tier, pro_until, streak_rest_days
             from tenants where id = :t
         """),
         {"t": user.tenant_id},
@@ -123,7 +124,8 @@ def put_settings(body: SettingsIn, user: User = AdminUser, db=Depends(get_db)):
         text("""
             update tenants set name = :name, phone = :phone, address = :address, gstin = :gstin,
               gst_rate = :gst_rate, prices_include_gst = :prices_include_gst, invoice_prefix = :invoice_prefix,
-              timezone = :timezone, autopilot_plans = :autopilot_plans
+              timezone = :timezone, autopilot_plans = :autopilot_plans,
+              streak_rest_days = :streak_rest_days
             where id = :t
         """),
         {**body.model_dump(), "t": user.tenant_id},
@@ -191,12 +193,17 @@ def list_plans(include_inactive: bool = False, user: User = AnyUser, db=Depends(
 
 
 @router.get("/plans/{plan_id}/quote")
-def plan_quote(plan_id: str, offer_id: str | None = None, user: User = AnyUser, db=Depends(get_db)):
-    """Price, free time and end date for a plan, with an optional offer, if bought today."""
+def plan_quote(plan_id: str, offer_id: str | None = None, starts_on: date | None = None, user: User = AnyUser,
+               db=Depends(get_db)):
+    """Price, free time and end date for a plan, with an optional offer, if bought today (and started on `starts_on`)."""
     plan = get_plan(db, user.tenant_id, parse_uuid(plan_id))
     today = today_for(user.timezone)
     q = quote(db, user.tenant_id, plan, parse_uuid(offer_id) if offer_id else None, today)
-    return {**q, "ends_on_if_started_today": period_end(today, plan, q["bonus_months"], q["bonus_days"]).isoformat()}
+    out = {**q, "ends_on_if_started_today": period_end(today, plan, q["bonus_months"], q["bonus_days"]).isoformat()}
+    if starts_on:
+        out["starts_on"] = starts_on.isoformat()
+        out["ends_on"] = period_end(starts_on, plan, q["bonus_months"], q["bonus_days"]).isoformat()
+    return out
 
 
 @router.post("/plans", status_code=201)

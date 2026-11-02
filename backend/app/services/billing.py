@@ -92,6 +92,9 @@ def add_subscription(db, tenant_id: str, user_id: str, plan: dict, payment_id: s
         {"t": tenant_id, "u": user_id, "p": plan["id"], "n": plan["name"], "k": plan["kind"],
          "s": start, "e": end, "pr": price_inr, "pay": payment_id, "bl": q.get("bonus_label", ""), "o": q.get("offer_id")},
     ).mappings().first()
+    if payment_id:
+        from .levels import add_xp
+        add_xp(db, tenant_id, user_id, "renewal", str(payment_id))
     return {"id": str(row["id"]), "starts_on": row["starts_on"].isoformat(), "ends_on": row["ends_on"].isoformat()}
 
 

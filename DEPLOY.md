@@ -526,8 +526,56 @@ GitHub sometimes delays scheduled runs by a few minutes, so still open the app 2
      Ends on the last day. Leave packages unticked to apply it to every membership. Offers end on their own.
    - **Settings → WhatsApp**: welcome and reminders are on by default for Pro gyms; set how many days
      before the end date to remind.
-   - **Settings → Team**: add trainers.
+   - **Settings → Team**: add trainers. A trainer sees the dashboard (without revenue), every member,
+     renewal reminders, check-ins and streaks, and can coach any member. They onboard new clients
+     (below) and can take that first membership payment. They can't see payment amounts or invoices,
+     record other payments, reset PINs, deactivate members or change settings.
+   - **Settings → Gym and GST → Streaks**: rest days allowed in any 7 days (default 2). Members pick any
+     days, together or apart. Every 14 counted days earn a streak freeze (2 at most) that covers one extra
+     missed day automatically.
+   - **Settings → Rewards**: every gym starts with "90-day streak: any one store item free". Add more,
+     like "30-day streak: a free shake" or "100 visits: a T-shirt". Members see their progress; when one is
+     earned, the dashboard shows "rewards to hand out" and staff press **Give reward** on the member's page
+     (a store item comes off the stock).
    - **Settings → Join link**: share it on the gym's WhatsApp group, or print the QR code.
+
+**Levels, records, challenges, the gym TV and the scorecard**
+
+- **Levels:** members earn XP for each visit (10), counted workout (15), weekly check-in (20), new personal
+  record (25), badge (30), renewal (50) and finished challenge (100). The levels are Rookie, Regular (300), Grinder (1,000),
+  Beast (2,500) and Legend (5,000). The level shows as a coloured ring in staff lists and on the member's Home.
+- **Share cards:** members tap **Share** on a badge, level, streak or new record to get an image in the gym's
+  colours for WhatsApp status or Instagram. That's free advertising for the gym.
+- **Personal records:** members log lifts, reps and run times (Home → Personal records); trainers can log them from
+  the member's page. A new best gets confetti and 25 XP.
+- **Monthly challenge:** **Settings → Challenges → New challenge** (it suggests "16 workouts in <month>"). Add a
+  reward if you like. Members see their progress, and finishing earns 100 XP.
+- **Leaderboard:** members see this month (or the last 30 days) by workouts, visits or XP, by first name only. They
+  can hide themselves under **Account → Leaderboard**. Staff see it under **Floor → Leaderboard**.
+- **Gym TV:** on a smart TV or a laptop connected to one, sign in as the owner or a trainer, then **Floor → Open TV
+  screen**. It shows the leaderboard, the challenge, the longest streaks and a ticker of new badges and records. It
+  refreshes every minute and uses first names only. Hidden members never appear.
+- **Scorecard** (side menu): per coach, per week: average reply time to messages, check-ins answered, plans sent,
+  PT sessions, clients onboarded, and how many of their clients trained and kept a streak. Trainers see their own;
+  the owner sees everyone.
+
+**Onboarding a client at the desk (owner or trainer)**
+
+1. **Members → Onboard a client** (or the button on the trainer's dashboard).
+2. Tap the circle to **take their photo** (the browser asks for camera permission the first time; allow it).
+3. Name and mobile, then **Fitness details**: sex, age, height, weight, body fat, chest, waist, hips, arm,
+   thigh, goal, experience, training days, food (veg, egg, non-veg, Jain, vegan), health conditions, pain
+   or old injuries, and notes for coaches. Their plan is made straight away, so they skip the questions.
+4. **Membership**: pick the start date and the package; the end date fills in by itself. Pick how they paid.
+5. **Save client**. A welcome card opens with their membership, a motivational line, the app link, gym
+   code and PIN, and a QR code. Press **Send on WhatsApp** (it opens WhatsApp with the message ready, you
+   press send) or let them scan the QR now.
+6. When they open the link on their phone, the app offers **Add to home screen** (a one-tap button on
+   Android; Share → Add to Home Screen steps on iPhone). The icon opens straight on your gym's sign-in with
+   their number filled in. They type the PIN and they're in, with their plan ready.
+
+Re-measure from the member's page (**Body measurements → Add measurement**); it shows the change since
+the first visit.
 
 **How colours and light/dark mode work**
 
@@ -565,13 +613,21 @@ Pro screens just lock until they upgrade again.
    app is in their colours. Open `APP_URL/g/demo` on your phone: the member sign-in matches.
    Explain that each gym gets its own colours, set by Veltrix during onboarding.
 2. **Settings → Packages** ("12 months + 2 free", "9 months + 1 free") and **Offers** (Diwali).
+   **Record payment → Store purchase**: tick "Not a member", add two shakes, **Record sale**. Show it in
+   Billing and the stock going down in Store.
 3. **Record payment** for Priya → pick "9 months + 1 free" → tap the Diwali offer → show the end date
    update → save → open the GST invoice PDF.
 4. **Settings → WhatsApp** → **Send test** to your own phone and show the message arriving.
    (Morning of the demo: send the Twilio join code from your phone and the client's phone.)
 5. On a second phone that has sent the join code (not Priya's number): join from the link (tick WhatsApp updates) → the welcome
    message arrives → questions → the AI plan with Indian meals → check in.
-6. Trainer sign-in → **Today** → review a flagged plan → edit → send. Reply to a message.
+6. Trainer sign-in: their dashboard (no revenue), **Onboard a client** with the client's photo and
+   measurements → the welcome card → **Send on WhatsApp** to the client's phone → on that phone, open the
+   link, **Add to home screen**, sign in. Then **Floor → Streaks** (who must train today), a member's
+   **Give reward**, and **Coaching** → review a flagged plan → edit → send.
+   On the member's phone: **Home → Level, badges and rewards**, log a deadlift under **Personal records** (confetti),
+   **Share** the card, then **Leaderboard**. Finish on the owner's **Scorecard** and the **TV screen** (Floor → Open
+   TV screen) on the meeting-room TV.
 7. Your platform console: switch the demo gym to **Free** and show the locked Pro screens, then back to
    **Pro**. This is how you'll sell it.
 

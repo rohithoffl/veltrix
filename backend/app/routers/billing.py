@@ -33,6 +33,19 @@ class OfflinePaymentIn(BaseModel):
     offer_id: str | None = None
 
 
+class StoreLineIn(BaseModel):
+    item_id: str = Field(..., max_length=64)
+    qty: int = Field(..., ge=1, le=50)
+
+
+class StoreSaleIn(BaseModel):
+    member_id: str | None = None
+    customer_name: str = Field("", max_length=60)
+    items: list[StoreLineIn] = Field(..., min_length=1, max_length=30)
+    method: Literal["cash", "upi", "card", "bank"]
+    reference: str = Field("", max_length=120)
+
+
 class CheckoutIn(BaseModel):
     plan_id: str
     offer_id: str | None = None
@@ -53,6 +66,51 @@ def record_payment(body: OfflinePaymentIn, user: User = AdminUser, db=Depends(ge
            "offer": body.offer_id})
     db.commit()
     return result
+
+
+@router.post("/billing/store-sale", status_code=201)
+def record_store_sale(body: StoreSaleIn, user: User = AdminUser, db=Depends(get_db)):
+    """
+    A store purchase paid at the desk (cash, UPI, card). Prices and stock come from the database; stock
+    goes down straight away. The buyer can be a member or a walk-in. Store sales get a receipt, not a GST
+    invoice, the same as online store orders.
+    """
+    mid = None
+    if body.member_id:
+        mid = parse_uuid(body.member_id)
+        require_user(db, user.tenant_id, mid, "member")
+    wanted: dict[str, int] = {}
+    for line in body.items:
+        iid = parse_uuid(line.item_id)
+        wanted[iid] = wanted.get(iid, 0) + line.qty
+    total, lines = 0, []
+    for iid, qty in sorted(wanted.items()):  # fixed order, so two desks selling at once can't deadlock
+        item = db.execute(
+            text("select id, name, price_inr, stock from inventory_items where id = :i and tenant_id = :t and active for update"),
+            {"i": iid, "t": user.tenant_id},
+        ).mappings().first()
+        if item is None:
+            raise HTTPException(404, "An item is no longer on sale")
+        if item["stock"] < qty:
+            raise HTTPException(409, f"Only {item['stock']} left of {item['name']}")
+        db.execute(text("update inventory_items set stock = stock - :q where id = :i"), {"q": qty, "i": iid})
+        total += item["price_inr"] * qty
+        lines.append({"item_id": str(item["id"]), "name": item["name"], "qty": qty, "unit_price_inr": item["price_inr"]})
+    desc = "Store: " + ", ".join(f"{x['qty']} x {x['name']}" for x in lines)
+    if mid is None and body.customer_name.strip():
+        desc += f" (walk-in: {body.customer_name.strip()})"
+    pay_id = db.execute(
+        text("""
+            insert into payments (tenant_id, user_id, purpose, method, status, amount_paise, items, description,
+                                  reference, recorded_by, paid_at)
+            values (:t, :u, 'fridge', :m, 'paid', :a, cast(:items as jsonb), :d, :r, :by, now()) returning id
+        """),
+        {"t": user.tenant_id, "u": mid, "m": body.method, "a": total * 100, "items": json.dumps(lines),
+         "d": desc[:300], "r": body.reference.strip(), "by": user.id},
+    ).scalar()
+    audit(db, user.tenant_id, user.id, "store.sale_recorded", str(pay_id), {"amount_paise": total * 100, "method": body.method})
+    db.commit()
+    return {"payment_id": str(pay_id), "amount_paise": total * 100, "description": desc, "items": lines}
 
 
 @router.get("/billing/payments")
@@ -94,8 +152,9 @@ def list_payments(
     rows = db.execute(
         text(f"""
             select p.id, p.paid_at, p.purpose, p.method, p.status, p.amount_paise, p.description, p.reference,
-                   u.full_name, u.member_code, i.id as invoice_id, i.number as invoice_number
-            from payments p join users u on u.id = p.user_id
+                   coalesce(u.full_name, 'Walk-in') as full_name, u.member_code, i.id as invoice_id,
+                   i.number as invoice_number
+            from payments p left join users u on u.id = p.user_id
             left join invoices i on i.payment_id = p.id
             where {clause}
             order by p.paid_at desc limit :lim offset :off

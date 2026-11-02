@@ -1,16 +1,100 @@
 import { useState } from 'react';
-import { ErrorNote, Modal, PageHead, Person, Skeleton, Tabs, useToast } from '../../components/ui';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Challenges, Leaderboard } from '../../components/Leaderboard';
+import { Empty, ErrorNote, Modal, PageHead, Person, Skeleton, Tabs, useToast } from '../../components/ui';
 import { api } from '../../lib/api';
-import { date, dateTime, time } from '../../lib/format';
+import { useAuth } from '../../lib/auth';
+import { daysAgo, date, dateTime, time } from '../../lib/format';
 import { useApi } from '../../lib/useApi';
 
 export default function Floor() {
-  const [tab, setTab] = useState('today');
+  const { me } = useAuth();
+  const owner = me.role === 'admin';
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') || 'today';
+  const setTab = (t) => setParams(t === 'today' ? {} : { tab: t });
+  const tabs = [{ key: 'today', label: 'Check-ins' }, { key: 'streaks', label: 'Streaks' }, { key: 'board', label: 'Leaderboard' }];
+  if (owner) tabs.push({ key: 'shifts', label: 'Trainer shifts' });
   return (
     <>
-      <PageHead title="Floor" sub="Who's training today, and when your trainers worked." />
-      <Tabs tabs={[{ key: 'today', label: 'Check-ins' }, { key: 'shifts', label: 'Trainer shifts' }]} value={tab} onChange={setTab} />
-      {tab === 'today' ? <CheckIns /> : <Shifts />}
+      <PageHead title="Floor" sub={owner ? "Who's training, who's keeping their streak, and when your trainers worked." : "Who's training today, and who's keeping their streak."}>
+        <Link className="btn secondary" to="/tv">Open TV screen</Link>
+      </PageHead>
+      <Tabs tabs={tabs} value={tab} onChange={setTab} />
+      {tab === 'streaks' ? <Streaks /> : tab === 'board' ? <><Challenges /><Leaderboard staff /></> : tab === 'shifts' && owner ? <Shifts /> : <CheckIns />}
+    </>
+  );
+}
+
+const STREAK = {
+  done: ['Trained today', 'good'],
+  resting: ['Resting', ''],
+  due: ['Must train today', 'warn'],
+  frozen: ['Freeze covering today', 'orchid'],
+  none: ['No streak', 'faint'],
+};
+
+function Streaks() {
+  const { data, error, reload } = useApi('/attendance/streaks', { poll: 120000 });
+  const levels = useApi('/levels/members');
+  const navigate = useNavigate();
+  const [filter, setFilter] = useState('all');
+  if (error) return <ErrorNote error={error} onRetry={reload} />;
+  if (!data) return <Skeleton height={300} />;
+  const c = data.counts;
+  const rows = data.members.filter((m) => filter === 'all' || m.status === filter);
+  const tiles = [
+    ['all', 'All members', data.members.length],
+    ['done', 'Trained today', c.done],
+    ['resting', 'Resting', c.resting],
+    ['frozen', 'On a freeze', c.frozen],
+    ['due', 'Must train today', c.due],
+    ['none', 'No streak', c.none],
+  ];
+  return (
+    <>
+      <section className="kpi-strip" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
+        {tiles.map(([key, label, v]) => (
+          <button key={key} className="kpi" aria-pressed={filter === key} onClick={() => setFilter(key)}
+            style={filter === key ? { outline: '2px solid var(--a)', outlineOffset: -2 } : undefined}>
+            <span className="label">{label}</span>
+            <span className={`value ${key === 'due' && v ? 'ember' : ''}`}>{v}</span>
+          </button>
+        ))}
+      </section>
+      <p className="small muted">
+        {data.rest_days > 0 ? `Members can rest any ${data.rest_days} day${data.rest_days === 1 ? '' : 's'} in 7, together or apart; streak freezes cover the odd extra day. ` : 'Streaks need a counted workout every day. '}
+        A nudge to members who must train today saves their streak.
+      </p>
+      <section className="panel flush">
+        {rows.length === 0 ? <Empty title="No one here">Pick another group above.</Empty> : (
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Member</th><th className="right">Streak</th><th className="right">Best</th><th className="right">Freezes</th><th>Today</th><th className="right">Visits, 30 days</th><th>Last visit</th><th>Coach</th></tr></thead>
+              <tbody>
+                {rows.map((m, i) => {
+                  const [label, tone] = STREAK[m.status];
+                  return (
+                    <tr key={m.id} className="clickable" onClick={() => navigate(`/members/${m.id}`)}>
+                      <td><span className="row" style={{ gap: 10, flexWrap: 'nowrap' }}>
+                        {filter === 'all' && m.current > 0 && i < 3 && <span className="rank">{i + 1}</span>}
+                        <Person name={m.full_name} sub={m.member_code} level={levels.data?.[m.id]?.name || 'Rookie'} />
+                      </span></td>
+                      <td className="right"><span className={`dots ${m.current ? 'ember' : 'faint'}`} style={{ fontSize: 22 }}>{m.current}</span></td>
+                      <td className="right num muted">{m.longest}</td>
+                      <td className="right num muted">{m.freezes || '—'}</td>
+                      <td>{tone === 'faint' ? <span className="faint small">{label}</span> : <span className={`badge ${tone}`}>{label}{m.status === 'resting' && m.keep_by ? `, by ${date(m.keep_by, { weekday: 'short' })}` : ''}</span>}</td>
+                      <td className="right num">{m.visits_30d}</td>
+                      <td className="nowrap muted">{m.last_visit ? daysAgo(m.last_visit) : 'Never'}</td>
+                      <td className="muted">{m.coach_name || '—'}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </>
   );
 }

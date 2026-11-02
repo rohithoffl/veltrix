@@ -23,7 +23,7 @@ veltrix/
 |---|---|---|
 | Veltrix team (you) | email + password at `/platform/login` | every gym; onboard, pause, notes |
 | Gym owner | gym code + email + password | dashboard, members, billing, coaching, floor, store, settings |
-| Trainer | gym code + email + password | today's coaching queue, their clients, shift clock-in |
+| Trainer | gym code + email + password | dashboard without money, every member, renewals, check-ins and streaks, coaching for any member (or just their clients), shift clock-in |
 | Member | gym code + mobile number + 4–6 digit PIN | streak and check-in, plan, progress, messages, account |
 
 Members join themselves from the gym's link (`/join/<gym-code>`) or are added at the front desk.
@@ -102,6 +102,19 @@ streak anti-cheat rules, shifts, coaching and the dashboard. CI runs it on every
 - **WhatsApp (Pro):** approved templates through Meta's Cloud API: welcome on joining, and one reminder
   per membership end date, sent by the daily GitHub job (`/jobs/daily`, protected by `JOBS_SECRET`).
   Only members who opted in are messaged; every attempt is logged.
+- **Streaks:** a day counts when the member spends 15 minutes in the app at the gym and logs 4 workouts
+  (or 30 minutes of cardio). In any 7 days, up to `streak_rest_days` (per gym, default 2) may be missed, on
+  any days; a freeze (1 per 14 counted days, 2 max) covers one more. Rules in `backend/app/services/streaks.py`.
+- **Badges and rewards:** badges in `services/gamification.py`; owner-set rewards (streak or visits) are
+  earned once per streak and handed over by staff. Every gym starts with a 90-day free store item.
+- **Trainers vs owners:** trainers see members, charts and payment methods by count, never amounts,
+  payments, invoices or account controls. They onboard clients (photo, measurements, profile) and can take
+  the first membership payment; other payments and desk store sales are owner-only.
+- **Levels, records, challenges:** `services/levels.py` (XP once per event via `xp_events`, levels, PR rules where lower is
+  better for runs, challenge completion). Leaderboard and TV show first names only and skip members who opted out.
+  The trainer scorecard is `/coach/scorecard`.
+- **Photos:** resized in the browser to 480 px JPEG (~40 KB), stored in Postgres, served only to the gym's
+  staff and the member. The app's install link uses a per-gym manifest (`/auth/gym/<code>/manifest.webmanifest`).
 - **Look:** each gym has a colour scheme (8 presets or two custom colours), chosen at onboarding and
   changeable in Settings → Look. It is applied as CSS variables (`--a`, `--b`, `--c`) in
   `frontend/src/lib/theme.jsx`; preset keys match `backend/app/themes.py`. Dark/light mode is per device.

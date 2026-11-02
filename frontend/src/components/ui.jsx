@@ -1,3 +1,4 @@
+import { LEVEL_STYLE } from '../lib/play';
 import { Component, createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { avatarColor, initials } from '../lib/format';
 import { Icon } from './Icon';
@@ -72,13 +73,13 @@ export function Avatar({ name, size = 32 }) {
   );
 }
 
-export function Person({ name, sub }) {
+export function Person({ name, sub, level }) {
   return (
     <span className="person">
-      <Avatar name={name} />
+      {level ? <span className="level-ring" style={{ '--lv': LEVEL_STYLE[level]?.color }} title={level}><Avatar name={name} /></span> : <Avatar name={name} />}
       <span className="who">
         <strong>{name}</strong>
-        {sub && <span>{sub}</span>}
+        {(sub || level) && <span>{sub}{level && <span className="level-tag" style={{ '--lv': LEVEL_STYLE[level]?.color }}>{level}</span>}</span>}
       </span>
     </span>
   );

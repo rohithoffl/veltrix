@@ -9,7 +9,9 @@ from sqlalchemy import text
 from .config import settings
 from .db import engine, run_migrations
 from .observability import RequestContextMiddleware, install_error_handlers, setup_logging
-from .routers import attendance, auth, billing, coach, coaching, dashboard, gym, notifications, members, platform, shifts, shop
+from .routers import (
+    attendance, auth, billing, coach, coaching, dashboard, gym, members, notifications, platform, play, rewards, shifts, shop,
+)
 
 setup_logging()
 log = logging.getLogger("veltrix")
@@ -75,7 +77,8 @@ app.add_middleware(
 )
 install_error_handlers(app)
 
-for module in (auth, platform, gym, members, billing, shop, dashboard, attendance, shifts, coaching, coach, notifications):
+for module in (auth, platform, gym, members, billing, shop, dashboard, attendance, shifts, coaching, coach, notifications,
+               rewards, play):
     app.include_router(module.router)
 
 

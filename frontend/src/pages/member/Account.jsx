@@ -15,6 +15,7 @@ export default function Account() {
       <PageHead title="Account" sub={`${me.full_name}${me.member_code ? `, member ${me.member_code}` : ''} at ${me.gym.name}`} />
       {me.role === 'member' && <Membership />}
       {me.role === 'member' && <WhatsAppPref />}
+      {me.role === 'member' && <LeaderboardPref />}
       <ChangeSecret />
       {me.role === 'member' && (
         <section className="panel row-between">
@@ -205,6 +206,30 @@ function WhatsAppPref() {
       <label className="check">
         <input type="checkbox" checked={Boolean(me.whatsapp_opt_in)} disabled={busy} onChange={toggle} />
         <span><strong>WhatsApp updates</strong><br /><span className="small muted">A welcome message and a reminder before your membership ends. No promotions.</span></span>
+      </label>
+    </section>
+  );
+}
+
+function LeaderboardPref() {
+  const pref = useApi('/me/preferences');
+  const toast = useToast();
+  if (!pref.data) return null;
+  const shown = pref.data.leaderboard !== 'hidden';
+  async function toggle(e) {
+    try {
+      pref.setData(await api.put('/me/preferences', { leaderboard: e.target.checked ? 'first_name' : 'hidden' }));
+      toast(e.target.checked ? "You'll appear on the leaderboard by first name." : "You're hidden from the leaderboard and the gym TV.");
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+  return (
+    <section className="panel stack">
+      <h3>Leaderboard</h3>
+      <label className="check">
+        <input type="checkbox" checked={shown} onChange={toggle} />
+        <span>Show me on the gym leaderboard and TV<br /><span className="small muted">By first name only. Your badges and records stay yours either way.</span></span>
       </label>
     </section>
   );

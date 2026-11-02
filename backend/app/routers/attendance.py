@@ -5,6 +5,7 @@ App time is measured by the server: each ping credits the real time since the pr
 so sending pings faster or claiming more seconds does not add time. Logged workout minutes can't add
 up to more than the time since check-in.
 """
+import json
 from datetime import timedelta
 from typing import Literal
 
@@ -15,7 +16,10 @@ from sqlalchemy import text
 from ..common import GeoIn, check_at_gym, require_at_gym, today_for
 from ..config import settings
 from ..db import get_db
-from ..security import AdminUser, AnyUser, User
+from ..security import AnyUser, StaffUser, User
+from ..services.gamification import award_badges, award_rewards
+from ..services.levels import add_xp, check_challenges
+from ..services.streaks import Streak, count_day, streak_state
 
 router = APIRouter(prefix="/attendance", tags=["attendance"])
 
@@ -48,6 +52,10 @@ def _work_today(db, user_id: str, day) -> dict:
     return dict(row)
 
 
+def rest_days_for(db, tenant_id: str) -> int:
+    return db.execute(text("select streak_rest_days from tenants where id = :t"), {"t": tenant_id}).scalar() or 0
+
+
 def evaluate_streak(db, tenant_id: str, user_id: str, day) -> None:
     s = db.execute(
         text("select id, app_seconds, qualified from attendance_sessions where user_id = :u and session_date = :d for update"),
@@ -61,35 +69,37 @@ def evaluate_streak(db, tenant_id: str, user_id: str, day) -> None:
     if not (enough_time and enough_work):
         return
     db.execute(text("update attendance_sessions set qualified = true where id = :id"), {"id": s["id"]})
-    streak = db.execute(
-        text("select current_streak, longest_streak, last_qualified_on from member_streaks where user_id = :u for update"),
-        {"u": user_id},
-    ).mappings().first()
-    if streak is None:
-        db.execute(
-            text("""insert into member_streaks (user_id, tenant_id, current_streak, longest_streak, last_qualified_on)
-                    values (:u, :t, 1, 1, :d)"""),
-            {"u": user_id, "t": tenant_id, "d": day},
-        )
-        return
-    current = streak["current_streak"] + 1 if streak["last_qualified_on"] == day - timedelta(days=1) else 1
-    db.execute(
-        text("""update member_streaks set current_streak = :c, longest_streak = :l, last_qualified_on = :d
-                where user_id = :u"""),
-        {"c": current, "l": max(streak["longest_streak"], current), "d": day, "u": user_id},
-    )
+    row = db.execute(text("select * from member_streaks where user_id = :u for update"), {"u": user_id}).mappings().first()
+    st = count_day(Streak.from_row(dict(row) if row else None), day, rest_days_for(db, tenant_id))
+    save_streak(db, tenant_id, user_id, st)
+    tz = db.execute(text("select timezone from tenants where id = :t"), {"t": tenant_id}).scalar()
+    award_badges(db, tenant_id, user_id, tz, ("freeze_saved",) if st.froze else ())
+    award_rewards(db, tenant_id, user_id, day)
+    add_xp(db, tenant_id, user_id, "counted_day", day.isoformat())
+    check_challenges(db, tenant_id, user_id, day)
+
+
+def save_streak(db, tenant_id: str, user_id: str, st: Streak) -> None:
+    row = st.to_row()
+    db.execute(text("""
+        insert into member_streaks (user_id, tenant_id, current_streak, longest_streak, last_qualified_on, start_on,
+                                    freezes, freeze_progress, recent, keep_by, freeze_from)
+        values (:u, :t, :current_streak, :longest_streak, :last_qualified_on, :start_on, :freezes, :freeze_progress,
+                cast(:recent as jsonb), :keep_by, :freeze_from)
+        on conflict (user_id) do update set current_streak = excluded.current_streak,
+          longest_streak = excluded.longest_streak, last_qualified_on = excluded.last_qualified_on,
+          start_on = excluded.start_on, freezes = excluded.freezes, freeze_progress = excluded.freeze_progress,
+          recent = excluded.recent, keep_by = excluded.keep_by, freeze_from = excluded.freeze_from
+    """), {**row, "recent": json.dumps(row["recent"]), "u": user_id, "t": tenant_id})
 
 
 def status_for(db, user_id: str, day) -> dict:
     s = _session(db, user_id, day)
     w = _work_today(db, user_id, day)
-    streak = db.execute(
-        text("select current_streak, longest_streak, last_qualified_on from member_streaks where user_id = :u"),
-        {"u": user_id},
-    ).mappings().first()
-    effective = 0
-    if streak and streak["last_qualified_on"] and streak["last_qualified_on"] >= day - timedelta(days=1):
-        effective = streak["current_streak"]
+    rest = db.execute(text("select t.streak_rest_days from users u join tenants t on t.id = u.tenant_id where u.id = :u"),
+                      {"u": user_id}).scalar() or 0
+    row = db.execute(text("select * from member_streaks where user_id = :u"), {"u": user_id}).mappings().first()
+    state = streak_state(Streak.from_row(dict(row) if row else None), day, rest)
     week = db.execute(
         text("""
             select session_date, qualified from attendance_sessions
@@ -111,8 +121,9 @@ def status_for(db, user_id: str, day) -> dict:
             "workout_min_minutes": settings.streak_min_workout_minutes,
             "cardio_minutes": settings.streak_min_cardio_minutes,
         },
-        "current_streak": effective,
-        "longest_streak": streak["longest_streak"] if streak else 0,
+        "current_streak": state["current"],
+        "longest_streak": state["longest"],
+        "streak": state,
         "last_7_days": [{"date": r["session_date"].isoformat(), "qualified": r["qualified"]} for r in week],
     }
 
@@ -128,6 +139,11 @@ def check_in(body: GeoIn, user: User = AnyUser, db=Depends(get_db)):
         """),
         {"t": user.tenant_id, "u": user.id, "d": day},
     )
+    if user.role == "member":
+        add_xp(db, user.tenant_id, user.id, "visit", day.isoformat())
+        award_badges(db, user.tenant_id, user.id, user.timezone)
+        award_rewards(db, user.tenant_id, user.id, day)
+        check_challenges(db, user.tenant_id, user.id, day)
     db.commit()
     return status_for(db, user.id, day)
 
@@ -200,7 +216,7 @@ def my_attendance(user: User = AnyUser, db=Depends(get_db)):
 
 
 @router.get("/day")
-def attendance_for_day(day: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"), user: User = AdminUser, db=Depends(get_db)):
+def attendance_for_day(day: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"), user: User = StaffUser, db=Depends(get_db)):
     from datetime import date as Date
 
     target = Date.fromisoformat(day) if day else today_for(user.timezone)
@@ -219,3 +235,36 @@ def attendance_for_day(day: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2
         {"t": user.tenant_id, "d": target},
     ).mappings().all()
     return [dict(r) for r in rows]
+
+
+@router.get("/streaks")
+def streaks(user: User = StaffUser, db=Depends(get_db)):
+    """Every active member's streak today, for the floor: who's on a run, who must train today, who broke it."""
+    today = today_for(user.timezone)
+    rest = rest_days_for(db, user.tenant_id)
+    rows = db.execute(
+        text("""
+            select u.id, u.full_name, u.member_code, tr.full_name as coach_name, ms.current_streak, ms.longest_streak,
+                   ms.last_qualified_on, ms.start_on, ms.freezes, ms.freeze_progress, ms.recent, ms.keep_by, ms.freeze_from,
+                   (select count(*) from attendance_sessions a where a.user_id = u.id and a.session_date > :d30) as visits_30d,
+                   (select max(session_date) from attendance_sessions a where a.user_id = u.id) as last_visit
+            from users u
+            left join member_streaks ms on ms.user_id = u.id
+            left join coach_assignments ca on ca.member_id = u.id
+            left join users tr on tr.id = ca.trainer_id
+            where u.tenant_id = :t and u.role = 'member' and u.active
+        """),
+        {"t": user.tenant_id, "d30": today - timedelta(days=30)},
+    ).mappings().all()
+    out = []
+    for r in rows:
+        st = streak_state(Streak.from_row(dict(r)), today, rest)
+        out.append({
+            "id": r["id"], "full_name": r["full_name"], "member_code": r["member_code"], "coach_name": r["coach_name"],
+            "current": st["current"], "status": st["status"], "keep_by": st["keep_by"],
+            "longest": st["longest"], "freezes": st["freezes"], "last_counted": r["last_qualified_on"],
+            "visits_30d": r["visits_30d"], "last_visit": r["last_visit"],
+        })
+    out.sort(key=lambda x: (-x["current"], -x["visits_30d"], x["full_name"]))
+    counts = {k: sum(1 for x in out if x["status"] == k) for k in ("done", "resting", "frozen", "due", "none")}
+    return {"rest_days": rest, "counts": counts, "members": out}

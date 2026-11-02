@@ -1,7 +1,8 @@
 """Coach side: today view, client record, plan review and editing, replies, PT logs, contest prep."""
 from datetime import date, timedelta
+from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
@@ -78,8 +79,9 @@ class ContestIn(BaseModel):
 # ---------------------------------------------------------------- today
 
 @router.get("/today", dependencies=[Depends(require_feature("coaching"))])
-def today_view(user: User = StaffUser, db=Depends(get_db)):
-    cond, params = coach_scope_sql(user)
+def today_view(scope: Literal["gym", "mine"] = Query("gym"), user: User = StaffUser, db=Depends(get_db)):
+    """The coaching queue for the whole gym, or only for the members assigned to this person."""
+    cond, params = coach_scope_sql(user, mine=scope == "mine")
     today = today_for(user.timezone)
     p = {**params, "since": today - timedelta(days=14), "week": today - timedelta(days=7), "today": today}
     clients = db.execute(text(f"select count(*) from users u where {cond} and u.active"), p).scalar()
@@ -110,6 +112,7 @@ def today_view(user: User = StaffUser, db=Depends(get_db)):
         where cp.status = 'sent' and cp.refresh_due <= :today and {cond} order by cp.refresh_due
     """), p).mappings().all()
     return {
+        "scope": scope,
         "kpi": {"clients": clients, "needs_review": len(review), "unread_messages": sum(r["unread"] for r in unread),
                 "checkins_to_answer": len(checkins), "autopilot_sent_7d": autopilot, "refresh_due": len(refresh)},
         "needs_review": [dict(r) for r in review],
@@ -120,8 +123,10 @@ def today_view(user: User = StaffUser, db=Depends(get_db)):
 
 
 @router.get("/clients")
-def clients(user: User = StaffUser, db=Depends(get_db)):
-    cond, params = coach_scope_sql(user)
+def clients(scope: Literal["gym", "mine"] | None = Query(None), user: User = StaffUser, db=Depends(get_db)):
+    """Trainers default to the members assigned to them; owners to everyone."""
+    scope = scope or ("gym" if user.role == "admin" else "mine")
+    cond, params = coach_scope_sql(user, mine=scope == "mine")
     rows = db.execute(text(f"""
         select u.id, u.full_name, u.member_code, u.active,
           (select count(*) from messages m where m.member_id = u.id and m.sender_kind = 'member' and m.read_by_coach_at is null) as unread,
@@ -280,7 +285,7 @@ def reply_checkin(checkin_id: str, body: MessageIn, user: User = StaffUser, db=D
         values (:t, :m, :s, 'coach', :b, now())
     """), {"t": user.tenant_id, "m": mid, "s": user.id,
            "b": f"About your check-in for the week of {row['week_of']:%d %b}: {body.body.strip()}"})
-    db.execute(text("update checkins set replied_at = now() where id = :c"), {"c": cid})
+    db.execute(text("update checkins set replied_at = now(), replied_by = :by where id = :c"), {"c": cid, "by": user.id})
     db.commit()
     return {"ok": True}
 

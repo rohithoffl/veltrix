@@ -7,7 +7,7 @@ import { ErrorNote, Modal, Skeleton } from './ui';
 export function DrillModal({ drill, onClose }) {
   const navigate = useNavigate();
   const { data, error, loading, reload } = useApi(`/dashboard/drill/${drill.kind}?key=${encodeURIComponent(drill.key || '')}`);
-  const canOpenMember = ['joined', 'active', 'plan', 'expiring', 'lapsed'].includes(drill.kind);
+  const canOpenMember = ['joined', 'active', 'plan', 'expiring', 'lapsed', 'streak_due', 'rewards_due'].includes(drill.kind);
   return (
     <Modal title={drill.title} subtitle={drill.subtitle} onClose={onClose}>
       <div className="stack">

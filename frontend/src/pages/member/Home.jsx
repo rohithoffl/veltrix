@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { BadgeGrid, LevelCard, RewardProgress } from '../../components/Achievements';
+import { Challenges } from '../../components/Leaderboard';
 import { Icon } from '../../components/Icon';
 import { ErrorNote, Meter, PageSkeleton, Segmented, useToast } from '../../components/ui';
 import { api } from '../../lib/api';
@@ -19,6 +21,7 @@ export default function Home() {
   const bill = useApi('/billing/me');
   const coaching = useFeature('coaching');
   const sum = useApi(coaching ? '/coaching/summary' : null);
+  const ach = useApi('/me/achievements');
   const [busy, setBusy] = useState(false);
   const [w, setW] = useState({ kind: 'strength', minutes: 20 });
   const s = att.data;
@@ -88,6 +91,13 @@ export default function Home() {
           <Link className="btn small secondary" to="/account">Account</Link>
         </div>
       )}
+      {ach.data?.earned_rewards.some((r) => r.status === 'earned') && (
+        <div className="alert ok" style={{ alignItems: 'center' }}>
+          <Icon name="gift" size={18} className="" />
+          <span className="grow">You earned a reward: {ach.data.earned_rewards.find((r) => r.status === 'earned').name}. Show it at the desk to collect.</span>
+          <Link className="btn small secondary" to="/achievements">Open</Link>
+        </div>
+      )}
       {sum.data?.unread > 0 && (
         <div className="alert info"><span className="grow">You have {sum.data.unread} new message{sum.data.unread > 1 ? 's' : ''} from your coach.</span><Link className="btn small secondary" to="/messages">Open</Link></div>
       )}
@@ -107,6 +117,7 @@ export default function Home() {
             <button className="live" onClick={checkIn} disabled={busy}><Icon name="location" size={18} className="" />{busy ? 'Checking your location…' : 'Check in'}</button>
           )}
         </div>
+        <StreakNote s={s} />
         <div className="week-dots" aria-label="This week">
           {DAYS.map((d, i) => {
             const day = new Date(monday);
@@ -145,7 +156,26 @@ export default function Home() {
         </section>
       )}
 
+      {ach.data && (
+        <Link to="/achievements" className="panel stack" style={{ color: 'inherit', textDecoration: 'none' }}>
+          <div className="row-between"><h3>Level, badges and rewards</h3><span className="small muted">See all</span></div>
+          <LevelCard level={ach.data.level} />
+          <BadgeGrid badges={ach.data.badges.filter((b) => b.earned_at).slice(-4)} compact />
+          <RewardProgress rewards={ach.data.rewards.slice(0, 1)} streak={ach.data.streak} />
+        </Link>
+      )}
+
+      <Challenges memberView />
+
       <div className="grid-2">
+        <Link to="/leaderboard" className="panel" style={{ color: 'inherit', textDecoration: 'none' }}>
+          <h3>Leaderboard</h3>
+          <p className="small muted" style={{ marginTop: 6 }}>See where you rank at {me.gym.name} this month.</p>
+        </Link>
+        <Link to="/records" className="panel" style={{ color: 'inherit', textDecoration: 'none' }}>
+          <h3>Personal records</h3>
+          <p className="small muted" style={{ marginTop: 6 }}>Log your best lifts and run times. New bests earn XP.</p>
+        </Link>
         <Link to="/plan" className="panel" style={{ color: 'inherit', textDecoration: 'none' }}>
           <h3>My plan</h3>
           <p className="small muted" style={{ marginTop: 6 }}>{!coaching ? 'Your starter workout plan.' : sum.data?.has_plan ? 'Your training split, daily targets and meals.' : 'Your coach is preparing your plan.'}</p>
@@ -167,4 +197,32 @@ export default function Home() {
       </div>
     </>
   );
+}
+
+const weekday = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'long' });
+
+/** What the member needs to do to keep the streak, given the gym's rest days and their freezes. */
+function StreakNote({ s }) {
+  const st = s.streak;
+  if (!st) return null;
+  const rest = st.rest_days_allowed;
+  const restLine = rest > 0 ? `Any ${rest} rest day${rest === 1 ? '' : 's'} a week are fine, together or apart.` : 'Train every day to keep your streak.';
+  const freezes = st.freezes > 0 ? ` You have ${st.freezes} streak freeze${st.freezes === 1 ? '' : 's'}.` : '';
+  if (st.status === 'due') {
+    return <div className="alert warn"><span><strong>Train today to keep your {st.current}-day streak.</strong> You've used this week's rest days{st.freezes ? ' and freezes' : ''}.</span></div>;
+  }
+  if (st.status === 'frozen') {
+    return <div className="alert info"><Icon name="snow" size={18} className="" /><span>A streak freeze is covering today. Train by <strong>{weekday(st.keep_by)}</strong> to keep your {st.current}-day streak.</span></div>;
+  }
+  if (st.status === 'resting') {
+    return (
+      <p className="small">
+        <span className="badge good" style={{ marginRight: 8 }}>Rest day</span>
+        {st.rest_days_left > 0 ? `${st.rest_days_left} rest day${st.rest_days_left === 1 ? '' : 's'} left this week. ` : ''}
+        Train by <strong>{weekday(st.keep_by)}</strong> at the latest.{freezes}
+      </p>
+    );
+  }
+  if (st.status === 'done') return <p className="small muted">Today counts. {restLine}{freezes}</p>;
+  return <p className="small muted">{s.longest_streak > 0 ? 'Your streak ended. ' : ''}Start a new one today. {restLine}</p>;
 }

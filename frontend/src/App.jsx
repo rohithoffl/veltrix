@@ -27,9 +27,14 @@ const Progress = lazy(() => import('./pages/member/Progress'));
 const Messages = lazy(() => import('./pages/member/Messages'));
 const Account = lazy(() => import('./pages/member/Account'));
 const Shop = lazy(() => import('./pages/member/Shop'));
+const Achievements = lazy(() => import('./pages/member/Achievements'));
+const LeaderboardPage = lazy(() => import('./pages/member/Leaderboard'));
+const Records = lazy(() => import('./pages/member/Records'));
+const Scorecard = lazy(() => import('./pages/coach/Scorecard'));
+const TV = lazy(() => import('./pages/owner/TV'));
 const Gyms = lazy(() => import('./pages/platform/Gyms'));
 
-const HOME = { admin: '/dashboard', trainer: '/coaching', member: '/home', platform: '/gyms' };
+const HOME = { admin: '/dashboard', trainer: '/dashboard', member: '/home', platform: '/gyms' };
 
 function Splash({ text = 'Loading Veltrix…' }) {
   return (
@@ -89,12 +94,13 @@ function Routed() {
   return (
     <Routes>
       <Route path="/welcome" element={role === 'member' ? <Onboarding /> : <Navigate to={home} replace />} />
+      <Route path="/tv" element={allow(['admin', 'trainer'], <TV />)} />
       <Route element={<Shell />}>
-        <Route path="/dashboard" element={allow(['admin'], <Dashboard />)} />
-        <Route path="/members" element={allow(['admin'], <Members />)} />
-        <Route path="/members/:id" element={allow(['admin'], <MemberDetail />)} />
+        <Route path="/dashboard" element={allow(['admin', 'trainer'], <Dashboard />)} />
+        <Route path="/members" element={allow(['admin', 'trainer'], <Members />)} />
+        <Route path="/members/:id" element={allow(['admin', 'trainer'], <MemberDetail />)} />
         <Route path="/billing" element={allow(['admin'], <Billing />)} />
-        <Route path="/floor" element={allow(['admin'], <Floor />)} />
+        <Route path="/floor" element={allow(['admin', 'trainer'], <Floor />)} />
         <Route path="/store" element={allow(['admin'], <Store />)} />
         <Route path="/settings" element={allow(['admin'], <Settings />)} />
         <Route path="/coaching" element={allow(['admin', 'trainer'], pro('coaching', <CoachToday />))} />
@@ -106,6 +112,10 @@ function Routed() {
         <Route path="/progress" element={allow(['member'], pro('coaching', <Progress />))} />
         <Route path="/messages" element={allow(['member'], pro('coaching', <Messages />))} />
         <Route path="/shop" element={allow(['member'], <Shop />)} />
+        <Route path="/achievements" element={allow(['member'], <Achievements />)} />
+        <Route path="/leaderboard" element={allow(['member'], <LeaderboardPage />)} />
+        <Route path="/records" element={allow(['member'], <Records />)} />
+        <Route path="/scorecard" element={allow(['admin', 'trainer'], <Scorecard />)} />
         <Route path="/account" element={allow(['member', 'trainer'], <Account />)} />
         <Route path="/gyms" element={allow(['platform'], <Gyms />)} />
       </Route>

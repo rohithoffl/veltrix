@@ -556,3 +556,114 @@ button:not(.secondary):not(.ghost):not(.quiet):not(.danger):not(.chip):not(.kpi)
 .theme-preview-btn { align-self: flex-start; padding: 9px 16px; border-radius: 999px; background: var(--pa); color: #111; font-weight: 600; font-size: 13px; box-shadow: 0 10px 24px -12px var(--pa); }
 .theme-preview-pill { align-self: flex-start; display: inline-flex; gap: 6px; align-items: center; padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--pb); background: color-mix(in srgb, var(--pb) 16%, transparent); }
 .theme-preview-pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--pb); box-shadow: 0 0 8px var(--pb); }
+
+/* ------------------------------------------------------------- streak leaderboard */
+.rank {
+  width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  font-size: 12px; font-weight: 700; background: var(--b); color: var(--b-ink);
+}
+
+/* ------------------------------------------------------------- photos */
+.photo-frame { aspect-ratio: 1; width: 100%; border-radius: 22px; overflow: hidden; background: var(--bg-deep); border: 1px solid var(--line); }
+.photo-frame video, .photo-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.member-photo { border-radius: 50%; object-fit: cover; flex: none; border: 2px solid color-mix(in oklab, var(--a) 60%, transparent); }
+.photo-slot {
+  width: 112px; height: 112px; border-radius: 50%; display: grid; place-items: center; flex: none; overflow: hidden;
+  background: var(--bg-deep) !important; border: 1.5px dashed var(--line) !important; color: var(--muted) !important; cursor: pointer; padding: 0 !important; box-shadow: none !important;
+}
+.photo-slot img { width: 100%; height: 100%; object-fit: cover; }
+.photo-slot:hover { border-color: var(--a); color: var(--text); }
+.measure-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 700px) { .measure-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ------------------------------------------------------------- welcome card */
+.welcome-card {
+  position: relative; overflow: hidden; border-radius: 26px; padding: 22px; display: flex; flex-direction: column; gap: 16px;
+  background:
+    radial-gradient(120% 90% at 100% 0%, color-mix(in oklab, var(--a) 34%, transparent), transparent 60%),
+    radial-gradient(90% 80% at 0% 100%, color-mix(in oklab, var(--b) 26%, transparent), transparent 60%),
+    var(--tile-base);
+  border: 1px solid var(--line);
+}
+.welcome-membership { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border-radius: 18px; background: color-mix(in oklab, var(--bg-deep) 70%, transparent); }
+.welcome-quote { margin: 0; font-size: 18px; line-height: 1.4; font-weight: 500; letter-spacing: -0.01em; color: var(--text); }
+.install-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 12px; line-height: 1.6; }
+.install-key { display: inline-flex; align-items: center; gap: 4px; padding: 1px 9px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line); font-weight: 600; white-space: nowrap; }
+
+/* ------------------------------------------------------------- badges, freezes */
+.freeze { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); color: var(--faint); border: 1px solid var(--line); }
+.freeze.on { background: color-mix(in oklab, #7cc8ff 22%, transparent); color: #8fd0ff; border-color: color-mix(in oklab, #7cc8ff 50%, transparent); box-shadow: 0 0 18px -6px #7cc8ff; }
+.badge-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.badge-grid.compact { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.badge-tile {
+  position: relative; display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 18px;
+  background: var(--bg-deep); border: 1px solid var(--line-soft); opacity: 0.62;
+}
+.badge-grid.compact .badge-tile { padding: 10px; flex-direction: row; align-items: center; gap: 8px; font-size: 13px; }
+.badge-tile.earned {
+  opacity: 1; border-color: color-mix(in oklab, var(--a) 45%, transparent);
+  background: radial-gradient(120% 100% at 0% 0%, color-mix(in oklab, var(--a) 22%, transparent), transparent 70%), var(--tile-base);
+}
+.badge-medal { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); color: var(--faint); flex: none; }
+.badge-grid.compact .badge-medal { width: 30px; height: 30px; }
+.badge-tile.earned .badge-medal { background: linear-gradient(135deg, var(--a), var(--b)); color: var(--a-ink); box-shadow: 0 6px 18px -8px var(--b); }
+.facts { margin: 0; display: grid; gap: 10px; }
+.facts > div { display: grid; grid-template-columns: 130px 1fr; gap: 12px; }
+.facts dt { color: var(--muted); font-size: 13px; }
+.facts dd { margin: 0; }
+
+/* ------------------------------------------------------------- levels */
+.level-ring { display: inline-grid; place-items: center; padding: 2px; border-radius: 50%; flex: none;
+  background: conic-gradient(var(--lv, var(--a)) 0 100%); box-shadow: 0 0 12px -4px var(--lv, var(--a)); }
+.level-ring > * { border: 2px solid var(--bg); }
+.level-tag { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600;
+  color: var(--lv); background: color-mix(in oklab, var(--lv) 16%, transparent); line-height: 18px; vertical-align: 1px; }
+.level-card { display: flex; gap: 16px; align-items: center; }
+.level-big { width: 68px; height: 68px; border-radius: 50%; display: grid; place-items: center; flex: none; font-weight: 800; font-size: 26px;
+  color: #120f14; background: conic-gradient(var(--lv) calc(var(--pct) * 1%), color-mix(in oklab, var(--lv) 22%, transparent) 0); position: relative; }
+.level-big::after { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: var(--tile-base); }
+.level-big span { position: relative; z-index: 1; color: var(--lv); }
+
+/* ------------------------------------------------------------- personal records */
+.record-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.record-tile { display: flex; flex-direction: column; gap: 4px; padding: 14px; border-radius: 18px; background: var(--bg-deep); border: 1px solid var(--line-soft); }
+.record-value { font-size: 24px; letter-spacing: -0.02em; }
+.record-spark { display: flex; gap: 4px; margin-top: 6px; }
+.record-spark i { width: 10px; height: 10px; border-radius: 3px; background: var(--surface-3); }
+.record-spark i.best { background: var(--b); }
+
+/* ------------------------------------------------------------- leaderboard and challenges */
+.board { list-style: none; margin: 0; padding: 0 8px 8px; }
+.board li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; }
+.board li + li { border-top: 1px solid var(--line-soft); }
+.board li.me { background: var(--orchid-wash); border-top-color: transparent; }
+.rank.plain { background: var(--surface-2); color: var(--muted); }
+.challenge { background: radial-gradient(110% 120% at 100% 0%, color-mix(in oklab, var(--b) 18%, transparent), transparent 60%), var(--glass); }
+
+/* ------------------------------------------------------------- gym TV */
+.tv { min-height: 100vh; padding: 3vh 3vw 0; display: flex; flex-direction: column; gap: 2.6vh; font-size: clamp(16px, 1.5vw, 30px); overflow: hidden; }
+.tv-head { display: flex; justify-content: space-between; align-items: center; }
+.tv-gym { font-size: 2.1em; font-weight: 700; letter-spacing: -0.03em; }
+.tv-num { font-family: 'Doto', monospace; font-weight: 800; font-size: 1.6em; color: var(--b); }
+.tv-clock { font-size: 1.6em; font-weight: 600; }
+.tv-grid { flex: 1; display: grid; grid-template-columns: 1.3fr 1fr; gap: 2vw; min-height: 0; }
+.tv-panel { position: relative; overflow: hidden; border-radius: 32px; padding: 2.4vh 2vw; background: var(--glass); border: 1px solid var(--line); }
+.tv-panel h2 { font-size: 1.5em; margin-bottom: 1.6vh; }
+.tv-board { background: radial-gradient(120% 100% at 0% 0%, color-mix(in oklab, var(--a) 20%, transparent), transparent 60%), var(--glass); }
+.tv-board ol, .tv-streaks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1.1vh; }
+.tv-board li, .tv-streaks li { display: flex; align-items: center; gap: 1vw; font-size: 1.15em; }
+.tv-board .rank { width: 1.8em; height: 1.8em; font-size: 0.8em; }
+.tv-score { font-weight: 700; }
+.tv-side { display: flex; flex-direction: column; gap: 2vw; min-height: 0; }
+.tv-challenge { background: radial-gradient(120% 120% at 100% 0%, color-mix(in oklab, var(--b) 26%, transparent), transparent 60%), var(--glass); }
+.tv-kicker { text-transform: uppercase; letter-spacing: 0.12em; font-size: 0.7em; color: var(--muted); }
+.tv-ticker { overflow: hidden; border-top: 1px solid var(--line); padding: 1.6vh 0; white-space: nowrap; }
+.tv-ticker-track { display: inline-flex; gap: 4vw; animation: tv-scroll 60s linear infinite; }
+.tv-ticker-track span::before { content: '★ '; color: var(--b); }
+@keyframes tv-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.tv-exit { position: fixed; right: 14px; bottom: 10px; font-size: 12px; color: var(--faint); opacity: 0.4; }
+@media (max-width: 800px) { .tv-grid { grid-template-columns: 1fr; } }
+.scorecards { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 16px; }
+.score-hero { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 14px; border-radius: 18px; background: var(--bg-deep); }
+.facts dd.good { color: var(--good-text); }
+.facts dd.bad { color: var(--bad-text); }

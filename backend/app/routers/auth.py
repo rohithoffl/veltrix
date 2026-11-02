@@ -1,6 +1,8 @@
+import json
 from datetime import timedelta
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
@@ -72,6 +74,29 @@ def gym_public(code: str, db=Depends(get_db)):
     if t is None or not t["active"]:
         raise HTTPException(404, "We couldn't find a gym with that code")
     return {"code": t["code"], "name": t["name"], "theme": theme_out(t)}
+
+
+@router.get("/gym/{code}/manifest.webmanifest")
+def gym_manifest(code: str, db=Depends(get_db)):
+    """
+    Public: an app manifest per gym, so "Add to home screen" from a gym's link installs an app named after
+    the gym that opens straight on that gym's sign-in page.
+    """
+    t = _tenant_by_code(db, code)
+    if t is None or not t["active"]:
+        raise HTTPException(404, "We couldn't find a gym with that code")
+    app_url = settings.public_app_url.rstrip("/")
+    icons = [{"src": f"{app_url}/icon-192.png", "sizes": "192x192", "type": "image/png"},
+             {"src": f"{app_url}/icon-512.png", "sizes": "512x512", "type": "image/png"},
+             {"src": f"{app_url}/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]
+    body = {
+        "id": f"/g/{t['code']}", "name": t["name"], "short_name": t["name"][:12],
+        "description": f"{t['name']} on Veltrix", "start_url": f"{app_url}/g/{t['code']}?source=app",
+        "scope": f"{app_url}/", "display": "standalone", "background_color": "#0e0c10", "theme_color": "#0e0c10",
+        "icons": icons,
+    }
+    return Response(json.dumps(body), media_type="application/manifest+json",
+                    headers={"Cache-Control": "public, max-age=3600"})
 
 
 def _login(db, request: Request, tenant, *, where: str, params: dict, secret: str, throttle_id: str, role_filter: str):

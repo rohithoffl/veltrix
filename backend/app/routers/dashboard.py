@@ -1,4 +1,7 @@
-"""Owner dashboard: KPIs, chart series, and a drill-down for every chart point."""
+"""Gym dashboard for owners and trainers: KPIs, chart series, and a drill-down for every chart point.
+
+Trainers see the same dashboard without money: no revenue figures and no payment amounts.
+"""
 from datetime import date, timedelta
 from typing import Literal
 
@@ -8,7 +11,7 @@ from sqlalchemy import text
 from ..common import today_for
 from ..db import get_db
 from ..tiers import require_feature
-from ..security import AdminUser, User
+from ..security import StaffUser, User
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
@@ -23,7 +26,7 @@ def _add_months(d: date, n: int) -> date:
 
 
 @router.get("/overview")
-def overview(user: User = AdminUser, db=Depends(get_db)):
+def overview(user: User = StaffUser, db=Depends(get_db)):
     t, tz = user.tenant_id, user.timezone
     today = today_for(tz)
     this_month = _month_start(today)
@@ -53,7 +56,14 @@ def overview(user: User = AdminUser, db=Depends(get_db)):
              and (paid_at at time zone :tz)::date >= :lms and (paid_at at time zone :tz)::date < :lms + (:today - :ms) + 1) as revenue_last_month_same_period_paise,
           (select count(*) from checkins c where c.tenant_id = :t and c.replied_at is null and c.created_at > now() - interval '14 days') as checkins_unanswered,
           (select count(*) from messages m where m.tenant_id = :t and m.sender_kind = 'member' and m.read_by_coach_at is null) as unread_messages,
-          (select count(*) from coaching_plans cp where cp.tenant_id = :t and cp.status = 'needs_review') as plans_to_review
+          (select count(*) from coaching_plans cp where cp.tenant_id = :t and cp.status = 'needs_review') as plans_to_review,
+          (select count(*) from member_streaks ms join users u on u.id = ms.user_id
+             where ms.tenant_id = :t and u.active and ms.current_streak > 0 and ms.keep_by >= :today) as streaks_alive,
+          (select count(*) from member_streaks ms join users u on u.id = ms.user_id
+             where ms.tenant_id = :t and u.active and ms.current_streak > 0 and ms.keep_by = :today
+               and ms.last_qualified_on < :today) as streaks_due_today,
+          (select count(*) from member_rewards mr join users u on u.id = mr.user_id
+             where mr.tenant_id = :t and mr.status = 'earned' and u.active) as rewards_due
     """), {**p, "ms": this_month, "lms": last_month}).mappings().first()
 
     revenue = db.execute(text("""
@@ -126,28 +136,34 @@ def overview(user: User = AdminUser, db=Depends(get_db)):
                    for h in range(5, 23)]
 
     methods = db.execute(text("""
-        select method as key, sum(amount_paise) as total from payments
+        select method as key, sum(amount_paise) as total, count(*) as count from payments
         where tenant_id = :t and status = 'paid' and (paid_at at time zone :tz)::date >= :ms
         group by method order by total desc
     """), {**p, "ms": this_month}).mappings().all()
 
+    owner = user.role == "admin"
+    kpi = dict(kpi)
+    if not owner:
+        kpi["revenue_month_paise"] = kpi["revenue_last_month_same_period_paise"] = None
     return {
         "today": today.isoformat(),
-        "kpi": dict(kpi),
-        "revenue": revenue_series,
+        "money": owner,
+        "kpi": kpi,
+        "revenue": revenue_series if owner else [],
         "checkins": checkin_series,
         "growth": growth_series,
         "plan_mix": [dict(r) for r in mix],
         "peak_hours": hour_series,
-        "payment_methods": [{"key": r["key"], "total": int(r["total"])} for r in methods],
+        "payment_methods": [{"key": r["key"], "count": r["count"], **({"total": int(r["total"])} if owner else {})}
+                            for r in methods],
     }
 
 
-Drill = Literal["revenue", "checkins", "joined", "active", "plan", "hour", "method", "expiring", "lapsed", "inside"]
+Drill = Literal["revenue", "checkins", "joined", "active", "plan", "hour", "method", "expiring", "lapsed", "inside", "streak_due", "rewards_due"]
 
 
 @router.get("/drill/{kind}", dependencies=[Depends(require_feature("analytics"))])
-def drill(kind: Drill, key: str = Query("", max_length=80), user: User = AdminUser, db=Depends(get_db)):
+def drill(kind: Drill, key: str = Query("", max_length=80), user: User = StaffUser, db=Depends(get_db)):
     """Rows behind a chart point or KPI tile."""
     t, tz = user.tenant_id, user.timezone
     today = today_for(tz)
@@ -160,6 +176,28 @@ def drill(kind: Drill, key: str = Query("", max_length=80), user: User = AdminUs
             raise HTTPException(400, "Invalid month")
         return start, _add_months(start, 1)
 
+    owner = user.role == "admin"
+    if kind == "revenue" and not owner:
+        raise HTTPException(403, "Only the owner can see revenue")
+
+    if kind == "streak_due":
+        rows = db.execute(text("""
+            select u.id, u.full_name, u.member_code, ms.current_streak, ms.last_qualified_on
+            from member_streaks ms join users u on u.id = ms.user_id
+            where ms.tenant_id = :t and u.active and ms.current_streak > 0 and ms.keep_by = :today
+              and ms.last_qualified_on < :today
+            order by ms.current_streak desc
+        """), p).mappings().all()
+        return {"columns": ["full_name", "current_streak", "last_qualified_on"], "rows": [dict(r) for r in rows]}
+
+    if kind == "rewards_due":
+        rows = db.execute(text("""
+            select u.id, u.full_name, u.member_code, r.name as reward_name, r.gift_text, mr.earned_on
+            from member_rewards mr join users u on u.id = mr.user_id join rewards r on r.id = mr.reward_id
+            where mr.tenant_id = :t and mr.status = 'earned' and u.active order by mr.earned_on
+        """), p).mappings().all()
+        return {"columns": ["full_name", "reward_name", "gift_text", "earned_on"], "rows": [dict(r) for r in rows]}
+
     if kind in ("revenue", "method"):
         if kind == "revenue":
             start, end = month_range(key)
@@ -168,13 +206,16 @@ def drill(kind: Drill, key: str = Query("", max_length=80), user: User = AdminUs
             start, end = today.replace(day=1), today + timedelta(days=1)
             extra, params = "and p.method = :m", {"m": key}
         rows = db.execute(text(f"""
-            select p.paid_at, u.full_name, u.member_code, p.purpose, p.method, p.description,
-                   p.amount_paise, i.number as invoice_number, i.id as invoice_id
-            from payments p join users u on u.id = p.user_id left join invoices i on i.payment_id = p.id
+            select p.paid_at, coalesce(u.full_name, 'Walk-in') as full_name, u.member_code, p.purpose, p.method,
+                   p.description, p.amount_paise, i.number as invoice_number, i.id as invoice_id
+            from payments p left join users u on u.id = p.user_id left join invoices i on i.payment_id = p.id
             where p.tenant_id = :t and p.status = 'paid'
               and (p.paid_at at time zone :tz)::date >= :s and (p.paid_at at time zone :tz)::date < :e {extra}
             order by p.paid_at desc
         """), {**p, "s": start, "e": end, **params}).mappings().all()
+        if not owner:
+            return {"columns": ["paid_at", "full_name", "description", "method"],
+                    "rows": [{k: r[k] for k in ("paid_at", "full_name", "member_code", "description", "method")} for r in rows]}
         return {"columns": ["paid_at", "full_name", "description", "method", "amount_paise", "invoice_number"],
                 "rows": [dict(r) for r in rows]}
 

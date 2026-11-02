@@ -41,12 +41,17 @@ def test_pain_sends_plan_to_coach_for_review(client, gym):
     assert mine["data"]["coach_notes"].startswith("Go easy") and mine["data"]["training"]["days"][0]["exercises"][0]["sets"] == 5
 
 
-def test_trainer_only_sees_assigned_clients(client, gym):
+def test_trainer_can_coach_any_member_and_filter_to_their_own(client, gym, platform_token):
+    from .conftest import Gym
     m = gym.join()
-    assert client.get(f"/coach/clients/{m['id']}", headers=auth(gym.trainer)).status_code == 404
-    assert client.get(f"/coach/clients/{m['id']}", headers=auth(gym.owner)).status_code == 200
-    client.put(f"/members/{m['id']}/coach", headers=auth(gym.owner), json={"trainer_id": gym.trainer_id})
     assert client.get(f"/coach/clients/{m['id']}", headers=auth(gym.trainer)).status_code == 200
+    assert client.get("/coach/clients", headers=auth(gym.trainer)).json() == []
+    assert len(client.get("/coach/clients?scope=gym", headers=auth(gym.trainer)).json()) == 1
+    client.put(f"/members/{m['id']}/coach", headers=auth(gym.owner), json={"trainer_id": gym.trainer_id})
+    assert [c["id"] for c in client.get("/coach/clients", headers=auth(gym.trainer)).json()] == [m["id"]]
+    assert client.get("/coach/today?scope=mine", headers=auth(gym.trainer)).json()["kpi"]["clients"] == 1
+    other_gym = Gym(client, platform_token)
+    assert client.get(f"/coach/clients/{m['id']}", headers=auth(other_gym.trainer)).status_code == 404
 
 
 def test_checkin_reply_and_messages(client, gym):

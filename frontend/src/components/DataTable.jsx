@@ -22,9 +22,14 @@ const FORMAT = {
   starts_on: { label: 'From', render: (v) => date(v) },
   ends_on: { label: 'Until', render: (v) => date(v) },
   session_date: { label: 'Date', render: (v) => date(v) },
+  current_streak: { label: 'Streak', render: (v) => `${v} day${v === 1 ? '' : 's'}`, right: true },
+  last_qualified_on: { label: 'Last counted day', render: (v) => date(v) },
+  reward_name: { label: 'Reward' },
+  gift_text: { label: 'Gift' },
+  earned_on: { label: 'Earned', render: (v) => date(v) },
 };
 
-const NOWRAP = new Set(['paid_at', 'invoice_number', 'entered_at', 'left_at', 'joined_on', 'starts_on', 'ends_on', 'session_date', 'amount_paise']);
+const NOWRAP = new Set(['paid_at', 'invoice_number', 'entered_at', 'left_at', 'joined_on', 'starts_on', 'ends_on', 'session_date', 'amount_paise', 'last_qualified_on']);
 
 function csvCell(v) {
   const s = v == null ? '' : String(v);
