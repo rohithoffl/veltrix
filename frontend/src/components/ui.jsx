@@ -1,5 +1,6 @@
 import { LEVEL_STYLE } from '../lib/play';
 import { Component, createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { avatarColor, initials } from '../lib/format';
 import { Icon } from './Icon';
 
@@ -45,7 +46,9 @@ export function Modal({ title, subtitle, onClose, children, narrow = false, foot
       prev?.focus?.();
     };
   }, [onClose]);
-  return (
+  // Rendered into <body> so no ancestor with backdrop-filter/transform (like .panel)
+  // can trap the fixed-position backdrop inside its own box.
+  return createPortal(
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal ${narrow ? 'narrow' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={ref}>
         <div className="modal-head">
@@ -60,7 +63,8 @@ export function Modal({ title, subtitle, onClose, children, narrow = false, foot
         <div className="modal-body">{children}</div>
         {footer && <div className="panel-pad" style={{ borderTop: '1px solid var(--line-soft)' }}>{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
