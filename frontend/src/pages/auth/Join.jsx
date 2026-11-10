@@ -53,7 +53,7 @@ export default function Join() {
   }
 
   return (
-    <AuthLayout>
+    <AuthLayout gym={gym || null}>
       {gym && <InstallPrompt gymName={gym.name} />}
       <h1>Join {gym ? gym.name : 'your gym'}</h1>
       <p className="gym-tag">Sign up from your phone. Nothing to install.</p>

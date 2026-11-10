@@ -209,6 +209,7 @@ export function WelcomeCard({ member, onClose }) {
     '',
     ...(sub ? [`Membership: ${member.payment.description}`, `From ${date(sub.starts_on)} to ${date(sub.ends_on)}`] : []),
     `Member ID: ${member.member_code}`,
+    ...(member.share ? [`Your invoice: ${member.share.url}`] : []),
     '',
     `Get the app: ${link}`,
     `Gym code: ${gym.code}`,
@@ -256,8 +257,13 @@ export function WelcomeCard({ member, onClose }) {
         <div className="form-actions" style={{ flexWrap: 'wrap' }}>
           <button type="button" className="ghost" onClick={() => navigator.clipboard.writeText(message).then(() => toast('Welcome message copied'))}>Copy message</button>
           <button type="button" className="secondary" onClick={() => { onClose(); navigate(`/members/${member.id}`); }}>Open their page</button>
+          {member.share && (
+            <a className="btn secondary" href={member.share.whatsapp_url} target="_blank" rel="noreferrer">
+              <Icon name="download" size={18} className="" />Send invoice only
+            </a>
+          )}
           <a className="btn" href={`https://wa.me/91${member.phone}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer">
-            <Icon name="whatsapp" size={18} className="" />Send on WhatsApp
+            <Icon name="whatsapp" size={18} className="" />Send welcome{member.share ? ' + invoice' : ''} on WhatsApp
           </a>
         </div>
       </div>

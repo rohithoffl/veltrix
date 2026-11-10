@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { useSearchParams } from 'react-router-dom';
 import { ErrorNote, Modal, PageHead, Person, Skeleton, Tabs, useToast } from '../../components/ui';
 import { api } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
+import { LogoUploader } from '../../components/LogoUploader';
 import { ago, rupees } from '../../lib/format';
 import { getPosition } from '../../lib/geo';
 import { useApi } from '../../lib/useApi';
@@ -11,7 +13,92 @@ import { Rewards } from './SettingsRewards';
 import { Challenges } from './SettingsChallenges';
 import { WhatsAppSettings } from './SettingsWhatsApp';
 
+function BrandingCard() {
+  const { me, reload } = useAuth();
+  return (
+    <section className="panel stack" style={{ marginBottom: 16 }}>
+      <h3>Your logo</h3>
+      <LogoUploader base="/gym" gym={me.gym} onChanged={reload} />
+    </section>
+  );
+}
+
+/** The owner's UPI ID and scanner image. Members see these when they choose Pay by UPI. */
+function PayCard() {
+  const toast = useToast();
+  const pay = useApi('/gym/pay');
+  const [f, setF] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const input = useRef(null);
+  if (!pay.data) return pay.error ? <ErrorNote error={pay.error} onRetry={pay.reload} /> : <Skeleton height={140} />;
+  const v = f || { upi_id: pay.data.upi_id, upi_name: pay.data.gym_name === pay.data.upi_name ? '' : pay.data.upi_name };
+  async function save(e) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await api.put('/gym/pay', { upi_id: v.upi_id, upi_name: v.upi_name });
+      toast('Payment details saved');
+      setF(null);
+      pay.reload();
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function pick(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) return toast('Please choose a PNG, JPG or WebP image.', 'error');
+    if (file.size > 1024 * 1024) return toast('That image is over 1 MB. Please choose a smaller one.', 'error');
+    setBusy(true);
+    try {
+      const data_url = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error("Couldn't read that file.")); r.readAsDataURL(file); });
+      await api.put('/gym/pay/qr', { data_url });
+      toast('Scanner saved');
+      pay.reload();
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function removeQr() {
+    setBusy(true);
+    try {
+      await api.del('/gym/pay/qr');
+      toast('Scanner removed');
+      pay.reload();
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="panel stack" style={{ marginBottom: 16 }}>
+      <h3>Pay by scanning (GPay, PhonePe, any UPI app)</h3>
+      <p className="small muted">Members scan this to pay for memberships and store requests. Money goes straight to your account. Veltrix cannot see it arrive, so your desk confirms each payment and records it.</p>
+      <form className="form-grid" onSubmit={save} style={{ alignItems: 'end' }}>
+        <label className="field">UPI ID<input value={v.upi_id} placeholder="yourgym@okhdfcbank" maxLength={100} onChange={(e) => setF({ ...v, upi_id: e.target.value })} /></label>
+        <label className="field">Name shown in the app<input value={v.upi_name} placeholder={pay.data.gym_name} maxLength={60} onChange={(e) => setF({ ...v, upi_name: e.target.value })} /></label>
+        <button disabled={busy}>Save</button>
+      </form>
+      <p className="small muted">With a UPI ID, members get a scanner that already has the amount filled in. You can also upload your own scanner image from your payments app.</p>
+      <div className="row" style={{ alignItems: 'center', gap: 16 }}>
+        {pay.data.qr_image && <img src={pay.data.qr_image} alt="Your uploaded scanner" width={96} height={96} style={{ background: '#fff', borderRadius: 8, objectFit: 'contain' }} />}
+        <button type="button" className="secondary small" disabled={busy} onClick={() => input.current?.click()}>{pay.data.qr_image ? 'Change scanner image' : 'Upload scanner image'}</button>
+        {pay.data.qr_image && <button type="button" className="quiet small" disabled={busy} onClick={removeQr}>Remove</button>}
+        <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={pick} />
+      </div>
+    </section>
+  );
+}
+
 export default function Settings() {
+  const { me } = useAuth();
+  const promotions = (me.features || []).includes('promotions');
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') || 'gym';
   const setTab = (t) => setParams(t === 'gym' ? {} : { tab: t });
@@ -20,15 +107,15 @@ export default function Settings() {
     <>
       <PageHead title="Settings" sub="Your gym's details, packages, offers, rewards, WhatsApp, location and team." />
       <Tabs value={tab} onChange={setTab} tabs={[
-        { key: 'gym', label: 'Gym and GST' }, { key: 'plans', label: 'Packages' }, { key: 'offers', label: 'Offers' }, { key: 'rewards', label: 'Rewards' }, { key: 'challenges', label: 'Challenges' },
+        { key: 'gym', label: 'Gym and GST' }, { key: 'plans', label: 'Packages' }, ...(promotions ? [{ key: 'offers', label: 'Offers' }] : []), { key: 'rewards', label: 'Rewards' }, { key: 'challenges', label: 'Challenges' },
         { key: 'whatsapp', label: 'WhatsApp' }, { key: 'location', label: 'Location' }, { key: 'staff', label: 'Team' }, { key: 'join', label: 'Join link' },
       ]} />
       {s.error && <ErrorNote error={s.error} onRetry={s.reload} />}
       {!s.data ? <Skeleton height={300} /> : (
         <>
-          {tab === 'gym' && <GymForm s={s} />}
+          {tab === 'gym' && <><BrandingCard /><PayCard /><GymForm s={s} /></>}
           {tab === 'plans' && <Plans />}
-          {tab === 'offers' && <Offers />}
+          {tab === 'offers' && promotions && <Offers />}
           {tab === 'rewards' && <Rewards />}
           {tab === 'challenges' && <Challenges />}
           {tab === 'whatsapp' && <WhatsAppSettings />}

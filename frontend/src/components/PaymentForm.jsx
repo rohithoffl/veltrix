@@ -44,10 +44,10 @@ export function PlanFields({ plans, value, onChange, hideStart = false }) {
         Package
         <select value={value.plan_id} onChange={(e) => pick(e.target.value, '')} required>
           <option value="">Choose a package</option>
-          {['membership', 'pt'].map((kind) => (
-            <optgroup key={kind} label={kind === 'membership' ? 'Memberships' : 'Personal training'}>
+          {['membership', 'pt', 'activity'].map((kind) => (
+            <optgroup key={kind} label={{ membership: 'Memberships', pt: 'Personal training (add-on)', activity: 'Classes and activities (add-on)' }[kind]}>
               {plans.filter((p) => p.kind === kind).map((p) => (
-                <option key={p.id} value={p.id}>{p.name}, {rupees(p.price_inr)}</option>
+                <option key={p.id} value={p.id}>{p.name}, {rupees(p.price_inr)} (GST included)</option>
               ))}
             </optgroup>
           ))}

@@ -6,8 +6,9 @@ import { useApi } from '../../lib/useApi';
 
 const blankPlan = {
   name: '', kind: 'membership', duration_unit: 'months', duration_value: 1, bonus_months: 0, bonus_days: 0,
-  price_inr: '', benefits: [], description: '', active: true, sort: 0,
+  price_inr: '', benefits: [], description: '', active: true, sort: 0, activity: '', sessions: '', gst_rate: '',
 };
+const KIND = { membership: 'Membership', pt: 'Personal training (add-on)', activity: 'Class or activity (add-on)' };
 
 export function Plans() {
   const plans = useApi('/gym/plans?include_inactive=true');
@@ -20,6 +21,9 @@ export function Plans() {
       name: edit.name, kind: edit.kind, duration_unit: edit.duration_unit, duration_value: Number(edit.duration_value),
       bonus_months: Number(edit.bonus_months || 0), bonus_days: Number(edit.bonus_days || 0), price_inr: Number(edit.price_inr),
       benefits: edit.benefits.filter((b) => b.trim()), description: edit.description, active: edit.active, sort: Number(edit.sort || 0),
+      activity: edit.kind === 'activity' ? edit.activity.trim() : '',
+      sessions: edit.kind === 'pt' && edit.sessions !== '' && edit.sessions !== null ? Number(edit.sessions) : null,
+      gst_rate: edit.gst_rate === '' || edit.gst_rate === null ? null : Number(edit.gst_rate),
     };
     try {
       if (edit.id) await api.put(`/gym/plans/${edit.id}`, body);
@@ -45,15 +49,16 @@ export function Plans() {
       {!plans.data ? <Skeleton height={200} /> : (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Package</th><th>Length</th><th>Free</th><th>Benefits</th><th className="right">Price</th><th>Status</th></tr></thead>
+            <thead><tr><th>Package</th><th>Length</th><th>Free</th><th>Benefits</th><th className="right">Price (with GST)</th><th>GST</th><th>Status</th></tr></thead>
             <tbody>
               {plans.data.map((p) => (
-                <tr key={p.id} className="clickable" onClick={() => setEdit({ ...p, benefits: [...p.benefits] })}>
-                  <td>{p.name}<span className="tiny faint" style={{ display: 'block' }}>{p.kind === 'pt' ? 'Personal training' : 'Membership'}</span></td>
+                <tr key={p.id} className="clickable" onClick={() => setEdit({ ...p, benefits: [...p.benefits], activity: p.activity || '', sessions: p.sessions ?? '', gst_rate: p.gst_rate ?? '' })}>
+                  <td>{p.name}<span className="tiny faint" style={{ display: 'block' }}>{p.kind === 'activity' ? p.activity : KIND[p.kind]}{p.sessions ? `, ${p.sessions} sessions` : ''}</span></td>
                   <td className="nowrap">{p.length}</td>
                   <td>{p.bonus ? <span className="badge good">+{p.bonus.replace(' free', '')}</span> : <span className="faint">—</span>}</td>
                   <td className="muted small">{p.benefits.join(', ') || '—'}</td>
                   <td className="right num">{rupees(p.price_inr)}</td>
+                  <td className="muted small nowrap">{p.effective_gst_rate ? `${p.effective_gst_rate}%` : 'none'}</td>
                   <td>{p.active ? <span className="badge good">On sale</span> : <span className="badge">Hidden</span>}</td>
                 </tr>
               ))}
@@ -68,11 +73,24 @@ export function Plans() {
             <div className="form-grid">
               <label className="field">Type
                 <select value={edit.kind} onChange={(e) => setEdit({ ...edit, kind: e.target.value })}>
-                  <option value="membership">Membership</option><option value="pt">Personal training</option>
+                  {Object.entries(KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select>
               </label>
-              <label className="field">Price (₹)<input type="number" min="0" value={edit.price_inr} onChange={(e) => setEdit({ ...edit, price_inr: e.target.value })} required /></label>
+              <label className="field">Price (₹) <span className="hint">What the member pays, GST included</span><input type="number" min="0" value={edit.price_inr} onChange={(e) => setEdit({ ...edit, price_inr: e.target.value })} required /></label>
             </div>
+            {edit.kind === 'activity' && (
+              <label className="field">Activity name <span className="hint">e.g. Zumba, Swimming, Kickboxing, MMA</span>
+                <input value={edit.activity} onChange={(e) => setEdit({ ...edit, activity: e.target.value })} required maxLength={40} /></label>
+            )}
+            <div className="form-grid">
+              {edit.kind === 'pt' && (
+                <label className="field">Sessions included <span className="hint">One-to-one sessions. Empty = not counted</span>
+                  <input type="number" min="1" max="400" value={edit.sessions} onChange={(e) => setEdit({ ...edit, sessions: e.target.value })} /></label>
+              )}
+              <label className="field">GST on this package (%) <span className="hint">Empty = the gym's default rate</span>
+                <input type="number" min="0" max="28" step="0.01" value={edit.gst_rate} onChange={(e) => setEdit({ ...edit, gst_rate: e.target.value })} /></label>
+            </div>
+            {edit.kind !== 'membership' && <p className="small muted">This is an add-on: a member needs an active membership before they can buy it.</p>}
             <div className="stack-sm">
               <span className="small" style={{ color: 'var(--text-2)', fontWeight: 500 }}>Length</span>
               <div className="row">

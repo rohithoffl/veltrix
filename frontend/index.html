@@ -8,16 +8,8 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <link rel="manifest" href="/manifest.webmanifest" id="manifest" />
-    <script>
-      // A gym's link (/g/<code> or /join/<code>) installs as that gym's app and opens on its sign-in page.
-      (function () {
-        var m = location.pathname.match(/^\/(?:g|join)\/([a-z0-9-]{2,40})\/?$/i);
-        var api = '%VITE_API_URL%';
-        if (!m) return;
-        if (!api || api.charAt(0) === '%') api = 'http://localhost:8000';
-        document.getElementById('manifest').href = api.replace(/\/$/, '') + '/auth/gym/' + m[1].toLowerCase() + '/manifest.webmanifest';
-      })();
-    </script>
+    <meta name="veltrix-api" content="%VITE_API_URL%" />
+    <script src="/boot.js"></script>
     <title>Veltrix</title>
   </head>
   <body>

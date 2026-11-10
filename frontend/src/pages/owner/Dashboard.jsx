@@ -78,6 +78,7 @@ export default function Dashboard() {
   const checkins = data.checkins.map((r) => ({ ...r, tipLabel: date(r.key, { weekday: 'short', day: 'numeric', month: 'short' }) }));
   const growth = data.growth.map((r) => ({ ...r, tipLabel: monthName(r.key) }));
   const mix = data.plan_mix;
+  const activityMix = data.activity_mix || [];
   const methodTotal = data.payment_methods.reduce((s, m) => s + (money ? m.total : m.count), 0);
   const lockProps = (span) => ({ className: `panel ${span}${pro ? '' : ' is-locked'}`, onClick: pro ? undefined : () => setUpsell(true) });
 
@@ -91,6 +92,7 @@ export default function Dashboard() {
         <div className="legend">
           <span><i style={{ background: C.orchid }} />Memberships</span>
           <span><i style={{ background: C.plum }} />Personal training</span>
+          <span><i style={{ background: C.ember }} />Classes and activities</span>
           <span><i style={{ background: C.gold }} />Store</span>
         </div>
       </div>
@@ -102,10 +104,11 @@ export default function Dashboard() {
             <XAxis dataKey="label" {...axisProps} />
             <YAxis {...axisProps} tickFormatter={(v) => paiseCompact(v)} width={56} />
             <Tooltip cursor={{ fill: chart.cursor }} content={<Tip rows={(p) => [
-              ['Memberships', paise(p.membership), C.orchid], ['Personal training', paise(p.pt), C.plum], ['Store', paise(p.store), C.gold], ['Total', paise(p.total)],
+              ['Memberships', paise(p.membership), C.orchid], ['Personal training', paise(p.pt), C.plum], ['Classes and activities', paise(p.activity), C.ember], ['Store', paise(p.store), C.gold], ['Total', paise(p.total)],
             ]} />} />
             <Bar dataKey="membership" stackId="r" fill={C.orchid} />
             <Bar dataKey="pt" stackId="r" fill={C.plum} />
+            <Bar dataKey="activity" stackId="r" fill={C.ember} />
             <Bar dataKey="store" stackId="r" fill={C.gold} radius={[6, 6, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
@@ -230,6 +233,16 @@ export default function Dashboard() {
             </button>
           );
         })}
+        {activityMix.length > 0 && (
+          <>
+            <h4 style={{ margin: '14px 10px 2px', fontSize: 13, color: 'var(--text-2)' }}>Classes and activities</h4>
+            {activityMix.map((a) => (
+              <div key={a.key} style={{ padding: '6px 10px' }}>
+                <span className="row-between"><span>{a.key}</span><span className="num muted">{a.members} members</span></span>
+              </div>
+            ))}
+          </>
+        )}
       </div>
     </section>
   );

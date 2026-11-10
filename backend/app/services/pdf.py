@@ -1,12 +1,14 @@
 """Server-side PDFs (invoices and coaching plans). Built-in fonts lack the rupee sign, so 'Rs.' is used."""
 from io import BytesIO
+from xml.sax.saxutils import escape as xml_escape
 
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.pagesizes import A4
+from reportlab.lib.utils import ImageReader
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from ..common import rupees
 
@@ -105,24 +107,47 @@ def _grid(data, widths, header=True, align_right_cols=()):
     return t
 
 
-def invoice_pdf(inv: dict) -> bytes:
+def _e(value) -> str:
+    """Escapes text for reportlab Paragraph markup, so names and notes can never inject tags."""
+    return xml_escape(str(value if value is not None else ""))
+
+
+def _logo_flowable(png: bytes | None, max_w=34 * mm, max_h=18 * mm):
+    if not png:
+        return ""
+    try:
+        reader = ImageReader(BytesIO(png))
+        w, h = reader.getSize()
+        scale = min(max_w / w, max_h / h)
+        return Image(BytesIO(png), width=w * scale, height=h * scale, hAlign="LEFT")
+    except Exception:  # a bad logo must never stop an invoice from being produced
+        return ""
+
+
+def invoice_pdf(inv: dict, logo_png: bytes | None = None) -> bytes:
     buf = BytesIO()
     seller = inv["seller"]
     is_tax = bool(seller.get("gstin")) and inv["tax_paise"] > 0
     story = []
+    logo = _logo_flowable(logo_png)
+    name_cell = [logo, Paragraph(f"<b>{_e(seller['name'])}</b>", H1)] if logo else Paragraph(f"<b>{_e(seller['name'])}</b>", H1)
     head = [
-        [Paragraph(f"<b>{seller['name']}</b>", H1), Paragraph("<b>TAX INVOICE</b>" if is_tax else "<b>RECEIPT</b>", ParagraphStyle("t", parent=RIGHT, fontSize=13, textColor=ACCENT))],
-        [Paragraph("<br/>".join(x for x in [seller.get("address", ""), seller.get("phone", ""), f"GSTIN: {seller['gstin']}" if seller.get("gstin") else ""] if x), SMALL),
-         Paragraph(f"No. <b>{inv['number']}</b><br/>Date: {inv['issued_on']:%d %b %Y}"
+        [name_cell, Paragraph("<b>TAX INVOICE</b>" if is_tax else "<b>RECEIPT</b>", ParagraphStyle("t", parent=RIGHT, fontSize=13, textColor=ACCENT))],
+        [Paragraph("<br/>".join(_e(x) for x in [seller.get("address", ""), seller.get("phone", ""), f"GSTIN: {seller['gstin']}" if seller.get("gstin") else ""] if x), SMALL),
+         Paragraph(f"No. <b>{_e(inv['number'])}</b><br/>Date: {inv['issued_on']:%d %b %Y}"
                    + (f"<br/>Place of supply: {GST_STATES.get(seller['gstin'][:2], '')} ({seller['gstin'][:2]})" if seller.get("gstin") else ""), RIGHT)],
     ]
     t = Table(head, colWidths=[110 * mm, 64 * mm])
     t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP")]))
-    story += [t, Spacer(1, 8 * mm), Paragraph("Billed to", SMALL), Paragraph(f"<b>{inv['bill_to_name']}</b>", BODY), Spacer(1, 6 * mm)]
+    story += [t, Spacer(1, 8 * mm), Paragraph("Billed to", SMALL), Paragraph(f"<b>{_e(inv['bill_to_name'])}</b>", BODY)]
+    if inv.get("plan_name") and inv.get("period_from") and inv.get("period_to"):
+        story += [Spacer(1, 3 * mm), Paragraph("Package and period", SMALL),
+                  Paragraph(f"<b>{_e(inv['plan_name'])}</b>: {inv['period_from']:%d %b %Y} to {inv['period_to']:%d %b %Y}", BODY)]
+    story.append(Spacer(1, 6 * mm))
 
     rows = [["Description", "SAC", "Qty", "Amount (Rs.)"]]
     for line in inv["lines"]:
-        rows.append([Paragraph(line["description"], BODY), line.get("sac", ""), str(line.get("qty", 1)), rupees(line["amount_paise"])])
+        rows.append([Paragraph(_e(line["description"]), BODY), line.get("sac", ""), str(line.get("qty", 1)), rupees(line["amount_paise"])])
     story.append(_grid(rows, [96 * mm, 26 * mm, 14 * mm, 38 * mm], align_right_cols=(3,)))
 
     totals = [["Taxable value" if is_tax else "Subtotal", rupees(inv["taxable_paise"])]]
@@ -153,12 +178,12 @@ def plan_pdf(member_name: str, gym_name: str, plan: dict, created_on: str) -> by
     buf = BytesIO()
     d = plan
     story = [
-        Paragraph(f"{member_name}'s plan", H1),
-        Paragraph(f"{gym_name} · made on {created_on}", SMALL),
+        Paragraph(f"{_e(member_name)}'s plan", H1),
+        Paragraph(f"{_e(gym_name)} · made on {_e(created_on)}", SMALL),
         Spacer(1, 4 * mm),
     ]
     if d.get("about"):
-        story += [Paragraph("About you", H2), Paragraph(d["about"], BODY)]
+        story += [Paragraph("About you", H2), Paragraph(_e(d["about"]), BODY)]
     tg = d["targets"]
     story += [
         Paragraph("Daily targets", H2),
@@ -166,26 +191,26 @@ def plan_pdf(member_name: str, gym_name: str, plan: dict, created_on: str) -> by
             ["Calories", "Protein", "Carbs", "Fat"],
             [f"{tg['calories']} kcal", f"{tg['protein_g']} g", f"{tg['carbs_g']} g", f"{tg['fat_g']} g"],
         ], [43 * mm] * 4),
-        Paragraph(tg.get("note", ""), SMALL),
+        Paragraph(_e(tg.get("note", "")), SMALL),
     ]
     tr = d["training"]
-    story.append(Paragraph(f"Training: {tr['split_name']}", H2))
-    story.append(Paragraph(tr.get("note", ""), SMALL))
+    story.append(Paragraph(f"Training: {_e(tr['split_name'])}", H2))
+    story.append(Paragraph(_e(tr.get("note", "")), SMALL))
     for day in tr["days"]:
         rows = [["Exercise", "Sets", "Reps", "Main muscle"]]
-        rows += [[Paragraph(e["name"], BODY), str(e["sets"]), e["reps"], e["muscle"]] for e in day["exercises"]]
-        story.append(KeepTogether([Paragraph(day["title"], ParagraphStyle("d", parent=BODY, fontName="Helvetica-Bold", spaceBefore=6, spaceAfter=3)),
+        rows += [[Paragraph(_e(e["name"]), BODY), str(e["sets"]), _e(e["reps"]), _e(e["muscle"])] for e in day["exercises"]]
+        story.append(KeepTogether([Paragraph(_e(day["title"]), ParagraphStyle("d", parent=BODY, fontName="Helvetica-Bold", spaceBefore=6, spaceAfter=3)),
                                    _grid(rows, [80 * mm, 18 * mm, 30 * mm, 46 * mm])]))
     meals = d.get("meals")
     if meals:
-        story.append(Paragraph(f"Meals ({meals['diet_label']})", H2))
+        story.append(Paragraph(f"Meals ({_e(meals['diet_label'])})", H2))
         for meal in meals["meals"]:
-            items = ", ".join(f"{i['amount']} {i['name']}" for i in meal["items"])
-            story.append(Paragraph(f"<b>{meal['name']}</b> · about {meal['kcal']} kcal, {meal['protein_g']} g protein<br/>{items}", BODY))
+            items = ", ".join(_e(f"{i['amount']} {i['name']}") for i in meal["items"])
+            story.append(Paragraph(f"<b>{_e(meal['name'])}</b> · about {meal['kcal']} kcal, {meal['protein_g']} g protein<br/>{items}", BODY))
             story.append(Spacer(1, 2 * mm))
-        story.append(Paragraph(meals.get("note", ""), SMALL))
+        story.append(Paragraph(_e(meals.get("note", "")), SMALL))
     if d.get("coach_notes"):
-        story += [Paragraph("Notes from your coach", H2), Paragraph(d["coach_notes"].replace("\n", "<br/>"), BODY)]
-    story += [Spacer(1, 6 * mm), Paragraph(d.get("disclaimer", ""), SMALL)]
+        story += [Paragraph("Notes from your coach", H2), Paragraph(_e(d["coach_notes"]).replace("\n", "<br/>"), BODY)]
+    story += [Spacer(1, 6 * mm), Paragraph(_e(d.get("disclaimer", "")), SMALL)]
     _doc(buf, f"{member_name} plan").build(story, onFirstPage=_footer, onLaterPages=_footer)
     return buf.getvalue()

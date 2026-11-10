@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Logo } from './Logo';
+import { GymBrand } from './GymLogo';
+import { Logo, LogoMark } from './Logo';
 import { ModeToggle } from './ModeToggle';
 import { PulseField } from './PulseField';
 
@@ -10,18 +11,23 @@ const LINES = [
   ['Every rupee accounted for.', 'Cash, UPI and online payments with GST invoices.'],
 ];
 
-export function AuthLayout({ children, top }) {
+/**
+ * Sign-in banner. When a gym is known it takes the place of "Veltrix" at the top, and Veltrix moves to the
+ * bottom-right corner of the banner, so the gym's identity leads without the product disappearing.
+ */
+export function AuthLayout({ children, top, gym }) {
   const [i, setI] = useState(0);
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
     const t = setInterval(() => setI((x) => (x + 1) % LINES.length), 5200);
     return () => clearInterval(t);
   }, []);
+  const branded = Boolean(gym && gym.name);
 
   return (
     <div className="auth">
-      <section className="auth-brand" aria-label="Veltrix">
-        <Logo size={36} />
+      <section className="auth-brand" aria-label={branded ? gym.name : 'Veltrix'}>
+        {branded ? <GymBrand gym={gym} size={44} /> : <Logo size={36} />}
         <h2 className="auth-motto">Strong gyms<br />run on rhythm.</h2>
         <p className="auth-lede">
           Check-ins, renewals, coaching and payments, kept in step for owners, trainers and members.
@@ -35,6 +41,13 @@ export function AuthLayout({ children, top }) {
             </p>
           ))}
         </div>
+        {branded && (
+          <div className="auth-powered" aria-label="Powered by Veltrix">
+            <span>Powered by</span>
+            <LogoMark size={20} />
+            <strong>veltrix</strong>
+          </div>
+        )}
       </section>
       <section className="auth-side">
         <div className="auth-top">{top}<ModeToggle /></div>

@@ -13,14 +13,19 @@ from ..db import get_db
 from ..security import AdminUser, AnyUser, MemberUser, User
 from ..services import razorpay
 from ..services.billing import (
-    add_subscription, charge_for, get_plan, issue_invoice, membership_status, record_offline_payment, tenant_tax,
+    ADD_ON_KINDS, add_subscription, charge_for, get_plan, issue_invoice, membership_status, record_offline_payment,
+    require_base_membership, tenant_tax,
 )
 from ..services.offers import bonus_text, quote
+from ..services.store import price_items
+from ..services.invoice_share import invoice_share, read_invoice_token
 from ..services.pdf import invoice_pdf
+from ..tiers import require_any_shop, require_feature
 from .gym import plans_with_offers
 
 router = APIRouter(tags=["billing"])
-log = logging.getLogger("veltrix.billing")
+public_router = APIRouter(tags=["public"])
+log =logging.getLogger("veltrix.billing")
 
 
 class OfflinePaymentIn(BaseModel):
@@ -68,7 +73,7 @@ def record_payment(body: OfflinePaymentIn, user: User = AdminUser, db=Depends(ge
     return result
 
 
-@router.post("/billing/store-sale", status_code=201)
+@router.post("/billing/store-sale", status_code=201, dependencies=[Depends(require_any_shop())])
 def record_store_sale(body: StoreSaleIn, user: User = AdminUser, db=Depends(get_db)):
     """
     A store purchase paid at the desk (cash, UPI, card). Prices and stock come from the database; stock
@@ -83,19 +88,7 @@ def record_store_sale(body: StoreSaleIn, user: User = AdminUser, db=Depends(get_
     for line in body.items:
         iid = parse_uuid(line.item_id)
         wanted[iid] = wanted.get(iid, 0) + line.qty
-    total, lines = 0, []
-    for iid, qty in sorted(wanted.items()):  # fixed order, so two desks selling at once can't deadlock
-        item = db.execute(
-            text("select id, name, price_inr, stock from inventory_items where id = :i and tenant_id = :t and active for update"),
-            {"i": iid, "t": user.tenant_id},
-        ).mappings().first()
-        if item is None:
-            raise HTTPException(404, "An item is no longer on sale")
-        if item["stock"] < qty:
-            raise HTTPException(409, f"Only {item['stock']} left of {item['name']}")
-        db.execute(text("update inventory_items set stock = stock - :q where id = :i"), {"q": qty, "i": iid})
-        total += item["price_inr"] * qty
-        lines.append({"item_id": str(item["id"]), "name": item["name"], "qty": qty, "unit_price_inr": item["price_inr"]})
+    total, lines = price_items(db, user.tenant_id, wanted, take_stock=True)
     desc = "Store: " + ", ".join(f"{x['qty']} x {x['name']}" for x in lines)
     if mid is None and body.customer_name.strip():
         desc += f" (walk-in: {body.customer_name.strip()})"
@@ -118,7 +111,7 @@ def list_payments(
     date_from: date | None = None,
     date_to: date | None = None,
     method: str | None = Query(None, pattern="^(cash|upi|card|bank|razorpay)$"),
-    purpose: str | None = Query(None, pattern="^(membership|pt|fridge|other)$"),
+    purpose: str | None = Query(None, pattern="^(membership|pt|activity|fridge|other)$"),
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
     user: User = AdminUser,
@@ -186,9 +179,47 @@ def get_invoice_pdf(invoice_id: str, user: User = AnyUser, db=Depends(get_db)):
     ).mappings().first()
     if inv is None or (user.role == "member" and str(inv["user_id"]) != user.id) or user.role == "trainer":
         raise HTTPException(404, "Invoice not found")
-    pdf = invoice_pdf(dict(inv))
+    return _pdf_response(db, dict(inv))
+
+
+def _pdf_response(db, inv: dict) -> Response:
+    logo = db.execute(text("select png from gym_logos where tenant_id = :t"), {"t": inv["tenant_id"]}).scalar()
+    pdf = invoice_pdf(inv, bytes(logo) if logo else None)
     filename = inv["number"].replace("/", "-") + ".pdf"
-    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{filename}"'})
+    return Response(pdf, media_type="application/pdf", headers={
+        "Content-Disposition": f'inline; filename="{filename}"', "X-Content-Type-Options": "nosniff"})
+
+
+@router.post("/billing/invoices/{invoice_id}/share")
+def share_invoice(invoice_id: str, request: Request, user: User = AdminUser, db=Depends(get_db)):
+    """A link to the invoice PDF and a ready-to-send WhatsApp message (opens wa.me; the owner taps send)."""
+    out = invoice_share(db, request, user.tenant_id, parse_uuid(invoice_id))
+    audit(db, user.tenant_id, user.id, "invoice.shared", invoice_id)
+    db.commit()
+    return out
+
+
+@router.post("/billing/invoices/{invoice_id}/revoke-links")
+def revoke_invoice_links(invoice_id: str, user: User = AdminUser, db=Depends(get_db)):
+    """Switches off every link already sent for this invoice."""
+    found = db.execute(
+        text("update invoices set share_token_version = share_token_version + 1 where id = :i and tenant_id = :t returning id"),
+        {"i": parse_uuid(invoice_id), "t": user.tenant_id},
+    ).first()
+    if found is None:
+        raise HTTPException(404, "Invoice not found")
+    audit(db, user.tenant_id, user.id, "invoice.links_revoked", invoice_id)
+    db.commit()
+    return {"ok": True}
+
+
+@public_router.get("/public/invoices/{token}.pdf")
+def public_invoice(token: str, db=Depends(get_db)):
+    invoice_id, version = read_invoice_token(token)
+    inv = db.execute(text("select * from invoices where id = :i"), {"i": invoice_id}).mappings().first()
+    if inv is None or inv["share_token_version"] != version:
+        raise HTTPException(404, "This invoice link has expired or is not valid. Ask the gym to send it again.")
+    return _pdf_response(db, dict(inv))
 
 
 # ---------------------------------------------------------------- member side
@@ -210,7 +241,7 @@ def my_billing(user: User = MemberUser, db=Depends(get_db)):
     return {
         "status": membership_status(db, user.id, today),
         "payments": [dict(p) for p in pays],
-        "plans": [{**p, "charge_paise": charge_for(p["price_inr"], tax)["total"]}
+        "plans": [{**p, "charge_paise": charge_for(p["price_inr"], tax, p)["total"]}
                   for p in plans_with_offers(db, user.tenant_id, today)],
     }
 
@@ -220,17 +251,20 @@ def checkout_plan(body: CheckoutIn, user: User = MemberUser, db=Depends(get_db))
     razorpay.require_enabled()
     plan = get_plan(db, user.tenant_id, parse_uuid(body.plan_id))
     q = quote(db, user.tenant_id, plan, parse_uuid(body.offer_id) if body.offer_id else None, today_for(user.timezone))
-    charge = charge_for(q["price_inr"], tenant_tax(db, user.tenant_id))
+    charge = charge_for(q["price_inr"], tenant_tax(db, user.tenant_id), plan)
+    if plan["kind"] in ADD_ON_KINDS:
+        require_base_membership(db, user.id, today_for(user.timezone))
     if charge["total"] < 100:
         raise HTTPException(409, "This plan is free with the offer. Ask the front desk to add it for you.")
     pay_id = db.execute(
         text("""
             insert into payments (tenant_id, user_id, purpose, method, amount_paise, plan_id, description,
-                                  offer_id, list_price_inr, bonus_months, bonus_days)
-            values (:t, :u, :pu, 'razorpay', :a, :pl, :d, :o, :lp, :bm, :bd) returning id
+                                  offer_id, list_price_inr, bonus_months, bonus_days, gst_rate)
+            values (:t, :u, :pu, 'razorpay', :a, :pl, :d, :o, :lp, :bm, :bd, :gr) returning id
         """),
         {"t": user.tenant_id, "u": user.id, "pu": plan["kind"], "a": charge["total"], "pl": plan["id"],
-         "d": q["description"], "o": q["offer_id"], "lp": q["list_price_inr"], "bm": q["bonus_months"], "bd": q["bonus_days"]},
+         "d": q["description"], "o": q["offer_id"], "lp": q["list_price_inr"], "bm": q["bonus_months"], "bd": q["bonus_days"],
+         "gr": charge["rate"]},
     ).scalar()
     order = razorpay.create_order(charge["total"], str(pay_id), {"tenant_id": user.tenant_id, "payment_id": str(pay_id)})
     db.execute(text("update payments set razorpay_order_id = :o where id = :p"), {"o": order["id"], "p": pay_id})
@@ -275,7 +309,7 @@ async def razorpay_webhook(request: Request, db=Depends(get_db)):
         text("update payments set status = :s, razorpay_payment_id = :rp, paid_at = now() where id = :id"),
         {"s": status, "rp": entity["id"], "id": pay["id"]},
     )
-    if status == "paid" and pay["purpose"] in ("membership", "pt"):
+    if status == "paid" and pay["purpose"] in ("membership", "pt", "activity"):
         tz = db.execute(text("select timezone from tenants where id = :t"), {"t": pay["tenant_id"]}).scalar()
         plan = get_plan(db, str(pay["tenant_id"]), str(pay["plan_id"]), active_only=False)
         # Use what was sold at checkout, even if the plan or offer changed since.

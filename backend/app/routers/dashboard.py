@@ -70,6 +70,7 @@ def overview(user: User = StaffUser, db=Depends(get_db)):
         select to_char(date_trunc('month', paid_at at time zone :tz), 'YYYY-MM') as month,
                sum(amount_paise) filter (where purpose = 'membership') as membership,
                sum(amount_paise) filter (where purpose = 'pt') as pt,
+               sum(amount_paise) filter (where purpose = 'activity') as activity,
                sum(amount_paise) filter (where purpose in ('fridge', 'other')) as store,
                sum(amount_paise) as total
         from payments
@@ -86,6 +87,7 @@ def overview(user: User = StaffUser, db=Depends(get_db)):
             "key": key, "label": m.strftime("%b"),
             "membership": int(r["membership"] or 0) if r else 0,
             "pt": int(r["pt"] or 0) if r else 0,
+            "activity": int(r["activity"] or 0) if r else 0,
             "store": int(r["store"] or 0) if r else 0,
             "total": int(r["total"] or 0) if r else 0,
         })
@@ -126,6 +128,18 @@ def overview(user: User = StaffUser, db=Depends(get_db)):
         group by s.plan_name order by members desc
     """), p).mappings().all()
 
+    activity_mix = db.execute(text("""
+        select s.activity as key, count(distinct s.user_id) as members
+        from subscriptions s where s.tenant_id = :t and s.status = 'active' and s.kind = 'activity'
+          and s.activity is not null and :today between s.starts_on and s.ends_on
+        group by s.activity order by members desc, s.activity
+    """), p).mappings().all()
+    kpi_extra = db.execute(text("""
+        select count(distinct user_id) filter (where kind = 'activity') as activity_members,
+               count(distinct user_id) filter (where kind = 'pt') as pt_members
+        from subscriptions where tenant_id = :t and status = 'active' and :today between starts_on and ends_on
+    """), p).mappings().first()
+
     hours = db.execute(text("""
         select extract(hour from entered_at at time zone :tz)::int as hour, count(*) as visits
         from attendance_sessions where tenant_id = :t and session_date > :today - 30
@@ -142,7 +156,7 @@ def overview(user: User = StaffUser, db=Depends(get_db)):
     """), {**p, "ms": this_month}).mappings().all()
 
     owner = user.role == "admin"
-    kpi = dict(kpi)
+    kpi = {**dict(kpi), **dict(kpi_extra)}
     if not owner:
         kpi["revenue_month_paise"] = kpi["revenue_last_month_same_period_paise"] = None
     return {
@@ -153,6 +167,7 @@ def overview(user: User = StaffUser, db=Depends(get_db)):
         "checkins": checkin_series,
         "growth": growth_series,
         "plan_mix": [dict(r) for r in mix],
+        "activity_mix": [dict(r) for r in activity_mix],
         "peak_hours": hour_series,
         "payment_methods": [{"key": r["key"], "count": r["count"], **({"total": int(r["total"])} if owner else {})}
                             for r in methods],

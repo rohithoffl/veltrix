@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { ErrorNote, Modal, PageHead, Skeleton, useToast } from '../../components/ui';
+import { useNavigate } from 'react-router-dom';
+import { Empty, ErrorNote, Modal, PageHead, Skeleton, Tabs, useToast } from '../../components/ui';
+import { GymLogo } from '../../components/GymLogo';
 import { api } from '../../lib/api';
 import { ThemePicker, themeBody } from '../../components/ThemePicker';
-import { SCHEMES } from '../../lib/theme';
 import { ago, date, paise } from '../../lib/format';
 import { useApi } from '../../lib/useApi';
 
@@ -14,7 +15,8 @@ export default function Gyms() {
   const [adding, setAdding] = useState(false);
   const [f, setF] = useState(blank);
   const [created, setCreated] = useState(null);
-  const [editing, setEditing] = useState(null);
+  const [filter, setFilter] = useState('all');
+  const navigate = useNavigate();
 
   async function create(e) {
     e.preventDefault();
@@ -29,49 +31,46 @@ export default function Gyms() {
       toast(err.message, 'error');
     }
   }
-  async function save(e) {
-    e.preventDefault();
-    try {
-      await api.patch(`/platform/gyms/${editing.id}`, {
-        active: editing.active, platform_plan: editing.platform_plan, platform_notes: editing.platform_notes, tier: editing.tier,
-        ...themeBody(editing.look),
-        ...(editing.pro_until ? { pro_until: editing.pro_until } : { clear_pro_until: true }),
-      });
-      toast('Gym updated');
-      setEditing(null);
-      gyms.reload();
-    } catch (err) {
-      toast(err.message, 'error');
-    }
-  }
-
-  const total = (gyms.data || []).reduce((a, g) => ({ members: a.members + g.active_members, rev: a.rev + g.revenue_month_paise }), { members: 0, rev: 0 });
+  const all = gyms.data || [];
+  const counts = all.reduce((a, g) => ({ ...a, [g.lifecycle]: (a[g.lifecycle] || 0) + 1 }), {});
+  const rows = filter === 'all' ? all : all.filter((g) => g.lifecycle === filter);
+  const LC = { trial: ['Trial', 'orchid'], subscribed: ['Subscribed', 'good'], suspended: ['Suspended', 'bad'], closed: ['Closed', ''] };
+  const total = all.reduce((a, g) => ({ members: a.members + g.active_members, rev: a.rev + g.revenue_month_paise }), { members: 0, rev: 0 });
   return (
     <>
-      <PageHead title="Gyms" sub={gyms.data ? `${gyms.data.length} gyms, ${total.members} active members, ${paise(total.rev)} processed this month` : ' '}>
+      <PageHead title="Gyms" sub={gyms.data ? `${all.length} gyms, ${total.members} active members, ${paise(total.rev)} processed this month` : ' '}>
         <button onClick={() => setAdding(true)}>Onboard a gym</button>
       </PageHead>
+      <Tabs value={filter} onChange={setFilter} tabs={[
+        { key: 'all', label: `All (${all.length})` }, { key: 'trial', label: `Trial (${counts.trial || 0})` },
+        { key: 'subscribed', label: `Subscribed (${counts.subscribed || 0})` }, { key: 'suspended', label: `Suspended (${counts.suspended || 0})` },
+        { key: 'closed', label: `Closed (${counts.closed || 0})` }]} />
       {gyms.error && <ErrorNote error={gyms.error} onRetry={gyms.reload} />}
       <section className="panel flush">
-        {!gyms.data ? <div className="panel-pad"><Skeleton height={200} /></div> : (
+        {!gyms.data ? <div className="panel-pad"><Skeleton height={200} /></div> : rows.length === 0 ? (
+          <div className="panel-pad"><Empty title="No gyms here">{filter === 'all' ? 'Onboard the first gym to get started.' : 'Nothing in this list.'}</Empty></div>
+        ) : (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Gym</th><th>Tier</th><th className="right">Active members</th><th className="right">Trainers</th><th className="right">This month</th><th>Last activity</th><th>Status</th></tr></thead>
+              <thead><tr><th>Gym</th><th>Status</th><th className="right">Active members</th><th className="right">This month</th><th>Last activity</th><th>Health</th></tr></thead>
               <tbody>
-                {gyms.data.map((g) => (
-                  <tr key={g.id} className="clickable" onClick={() => setEditing({ ...g, look: { key: g.theme, a: g.theme_a || null, b: g.theme_b || null } })}>
-                    <td><strong className="row" style={{ gap: 8, flexWrap: 'nowrap' }}><span title={`Scheme: ${g.theme}`} style={{ width: 10, height: 10, borderRadius: '50%', flex: 'none', background: g.theme === 'custom' ? g.theme_a : SCHEMES[g.theme]?.a }} />{g.name}</strong><span className="small muted" style={{ display: 'block' }}>{g.code}, since {date(g.created_at)}</span></td>
-                    <td>
-                      <span className={`badge ${g.tier === 'pro' ? 'orchid' : ''}`}>{g.tier === 'pro' ? 'Pro' : 'Free'}</span>
-                      <span className="tiny muted" style={{ display: 'block', marginTop: 4 }}>{g.tier === 'pro' && g.pro_until ? `until ${date(g.pro_until)}` : g.platform_plan}</span>
-                    </td>
-                    <td className="right num">{g.active_members} <span className="faint">/ {g.members}</span></td>
-                    <td className="right num">{g.trainers}</td>
-                    <td className="right num nowrap">{paise(g.revenue_month_paise)}</td>
-                    <td className="muted nowrap">{ago(g.last_activity)}</td>
-                    <td>{g.active ? <span className="badge good">Live</span> : <span className="badge bad">Paused</span>}</td>
-                  </tr>
-                ))}
+                {rows.map((g) => {
+                  const [label, tone] = LC[g.lifecycle] || [g.lifecycle, ''];
+                  const end = g.lifecycle === 'trial' ? g.trial_ends_on || g.pro_until : g.lifecycle === 'subscribed' ? g.paid_until : null;
+                  return (
+                    <tr key={g.id} className="clickable" tabIndex={0} onClick={() => navigate(`/gyms/${g.id}`)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') navigate(`/gyms/${g.id}`); }}>
+                      <td><span className="row" style={{ gap: 10, flexWrap: 'nowrap' }}><GymLogo gym={g} size={32} />
+                        <span><strong>{g.name}</strong><span className="small muted" style={{ display: 'block' }}>{g.code}, since {date(g.created_at)}</span></span></span></td>
+                      <td><span className={`badge ${tone}`}>{label}</span>
+                        <span className="tiny muted" style={{ display: 'block', marginTop: 4 }}>{end ? `${g.lifecycle === 'trial' ? 'ends' : 'paid until'} ${date(end)}` : g.lifecycle === 'subscribed' ? `${paise(g.monthly_fee_inr * 100)} / month` : ''}</span></td>
+                      <td className="right num">{g.active_members} <span className="faint">/ {g.members}</span></td>
+                      <td className="right num nowrap">{paise(g.revenue_month_paise)}</td>
+                      <td className="muted nowrap">{ago(g.last_activity)}</td>
+                      <td>{g.health === 'overdue' || g.health === 'trial_ended' ? <span className="badge bad">{g.health === 'overdue' ? 'Payment overdue' : 'Trial ended'}</span> : g.using ? <span className="badge good">In use</span> : <span className="badge">Quiet this week</span>}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -125,28 +124,6 @@ Temporary password: ${created.owner_password}`}
             <p className="small muted">First steps for them: set the gym location, check plan prices, add trainers, then share the join link.</p>
             <div className="form-actions"><button onClick={() => setCreated(null)}>Done</button></div>
           </div>
-        </Modal>
-      )}
-      {editing && (
-        <Modal title={editing.name} subtitle={editing.code} narrow onClose={() => setEditing(null)}>
-          <form className="stack" onSubmit={save}>
-            <div className="form-grid">
-              <label className="field">Tier
-                <select value={editing.tier} onChange={(e) => setEditing({ ...editing, tier: e.target.value })}><option value="free">Free</option><option value="pro">Pro</option></select>
-              </label>
-              {editing.tier === 'pro' && <label className="field">Pro until <span className="hint">Empty = no end date</span>
-                <input type="date" value={editing.pro_until || ''} onChange={(e) => setEditing({ ...editing, pro_until: e.target.value })} /></label>}
-            </div>
-            <label className="field">Billing label <span className="hint">For your notes, e.g. trial, monthly, annual</span>
-              <input value={editing.platform_plan} onChange={(e) => setEditing({ ...editing, platform_plan: e.target.value })} /></label>
-            <div className="stack-sm">
-              <span className="small" style={{ color: 'var(--text-2)', fontWeight: 500 }}>Colour scheme</span>
-              <ThemePicker value={editing.look} onChange={(look) => setEditing({ ...editing, look })} />
-            </div>
-            <label className="field">Notes<textarea value={editing.platform_notes} onChange={(e) => setEditing({ ...editing, platform_notes: e.target.value })} /></label>
-            <label className="check"><input type="checkbox" checked={editing.active} onChange={(e) => setEditing({ ...editing, active: e.target.checked })} />Live (untick to pause: nobody at this gym can sign in)</label>
-            <div className="form-actions"><button type="button" className="ghost" onClick={() => setEditing(null)}>Cancel</button><button>Save</button></div>
-          </form>
         </Modal>
       )}
     </>

@@ -73,7 +73,7 @@ def test_gym_setting_and_member_status(client, gym, db):
     assert client.put("/gym/settings", headers=auth(gym.owner), json={**body, "streak_rest_days": 1}).status_code == 200
     m = gym.join()
     db.execute(text("""insert into member_streaks (user_id, tenant_id, current_streak, longest_streak, last_qualified_on,
-                                                   start_on, keep_by) values (:u, :t, 7, 9, current_date - 2, current_date - 8, current_date)"""),
+                                                   start_on, keep_by) values (:u, :t, 7, 9, (now() at time zone 'Asia/Kolkata')::date - 2, (now() at time zone 'Asia/Kolkata')::date - 8, (now() at time zone 'Asia/Kolkata')::date)"""),
                {"u": m["id"], "t": gym.id})
     db.commit()
     me = client.get("/attendance/me", headers=auth(m["token"])).json()

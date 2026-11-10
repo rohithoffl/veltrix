@@ -1,7 +1,7 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from sqlalchemy import text
@@ -10,13 +10,15 @@ from .config import settings
 from .db import engine, run_migrations
 from .observability import RequestContextMiddleware, install_error_handlers, setup_logging
 from .routers import (
-    attendance, auth, billing, coach, coaching, dashboard, gym, members, notifications, platform, play, rewards, shifts, shop,
+    attendance, auth, billing, branding, coach, coaching, dashboard, gym, members, notifications, pay, platform, play, rewards,
+    shifts, shop,
 )
+from .tiers import require_feature
 
 setup_logging()
 log = logging.getLogger("veltrix")
 
-VERSION = "2.2.0"
+VERSION = "2.3.0"
 
 
 def bootstrap_platform_admin() -> None:
@@ -77,9 +79,19 @@ app.add_middleware(
 )
 install_error_handlers(app)
 
-for module in (auth, platform, gym, members, billing, shop, dashboard, attendance, shifts, coaching, coach, notifications,
-               rewards, play):
+for module in (auth, platform, branding, gym, members, billing, dashboard, attendance, coaching, coach, notifications):
     app.include_router(module.router)
+app.include_router(billing.public_router)
+
+# Modules the Veltrix team can switch off for a single gym. The tier and any per-gym switch are checked on the server,
+# so hiding a menu item in the app is never the only protection.
+for module, feature in ((shifts, "shifts"), (rewards, "rewards"), (play, "play")):
+    app.include_router(module.router, dependencies=[Depends(require_feature(feature))])
+
+
+# The shop is gated section by section inside the router (store, supplements, cafe, marketplace).
+app.include_router(shop.router)
+app.include_router(pay.router)
 
 
 @app.get("/health")

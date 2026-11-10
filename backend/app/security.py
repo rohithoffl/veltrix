@@ -40,11 +40,13 @@ def burn_time(secret: str) -> None:
     verify_secret(secret, _DUMMY_HASH)
 
 
-def create_token(*, kind: str, subject, version: int, tenant_id=None, lifetime: timedelta) -> str:
+def create_token(*, kind: str, subject, version: int, tenant_id=None, lifetime: timedelta, extra: dict | None = None) -> str:
     now = datetime.now(timezone.utc)
     payload = {"sub": str(subject), "knd": kind, "ver": version, "iat": now, "exp": now + lifetime}
     if tenant_id is not None:
         payload["tid"] = str(tenant_id)
+    if extra:
+        payload.update(extra)
     return jwt.encode(payload, settings.secret_key, algorithm=_ALG)
 
 
@@ -66,6 +68,7 @@ class User:
     timezone: str
     tenant_name: str
     tenant_code: str
+    impersonated: bool = False  # true when a Veltrix admin opened this gym "as the owner" for support
 
     def __getitem__(self, key):  # lets routers use user["id"] as well as user.id
         return getattr(self, key)
@@ -105,6 +108,7 @@ def current_user(
         timezone=row["timezone"],
         tenant_name=row["tenant_name"],
         tenant_code=row["tenant_code"],
+        impersonated=bool(payload.get("imp")),
     )
     request.state.user_id = user.id
     request.state.tenant_id = user.tenant_id

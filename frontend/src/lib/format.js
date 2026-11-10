@@ -52,7 +52,7 @@ export function avatarColor(seed = '') {
   return AVATAR[h % AVATAR.length];
 }
 export const METHOD_LABEL = { cash: 'Cash', upi: 'UPI', card: 'Card', bank: 'Bank transfer', razorpay: 'Online' };
-export const PURPOSE_LABEL = { membership: 'Membership', pt: 'Personal training', fridge: 'Store', other: 'Other' };
+export const PURPOSE_LABEL = { membership: 'Membership', pt: 'Personal training', activity: 'Class or activity', fridge: 'Store', other: 'Other' };
 export function plural(n, word, many = `${word}s`) {
   return `${n} ${n === 1 ? word : many}`;
 }

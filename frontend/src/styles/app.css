@@ -667,3 +667,56 @@ button:not(.secondary):not(.ghost):not(.quiet):not(.danger):not(.chip):not(.kpi)
 .score-hero { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 14px; border-radius: 18px; background: var(--bg-deep); }
 .facts dd.good { color: var(--good-text); }
 .facts dd.bad { color: var(--bad-text); }
+
+/* ------------------------------------------------------------- gym branding (the gym leads, Veltrix stays fixed) */
+.gym-logo {
+  flex: none; display: inline-grid; place-items: center; overflow: hidden; border-radius: 28%;
+  background: var(--surface-2); border: 1px solid var(--line); color: var(--text); font-weight: 700; letter-spacing: 0.02em;
+}
+.gym-logo img { width: 100%; height: 100%; object-fit: contain; display: block; background: #fff; }
+.gym-brand { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 0 8px; }
+.gym-brand-name { font-weight: 600; letter-spacing: -0.02em; color: var(--text); line-height: 1.15; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+.sidebar .gym-brand { padding: 0 6px; }
+.auth-brand .gym-brand { padding: 0; }
+.auth-powered { position: absolute; right: 28px; bottom: 22px; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; }
+.auth-powered strong { color: var(--text); font-size: 15px; letter-spacing: -0.03em; font-weight: 600; }
+.veltrix-credit { display: flex; align-items: center; gap: 8px; padding: 2px 10px 0; color: var(--faint); font-size: 12px; }
+.veltrix-credit.mobile { display: none; justify-content: center; padding: 6px 0 110px; }
+@media (max-width: 860px) { .veltrix-credit.mobile { display: flex; } }
+@media (max-width: 980px) { .auth-powered { right: 20px; bottom: 14px; } .auth-brand { padding-bottom: 44px; } }
+@media (max-width: 860px) { .page { padding-bottom: 20px; } .veltrix-credit.mobile { padding: 4px 0 104px; } }
+
+/* ------------------------------------------------------------- simple screens (members who prefer, or are 40+) */
+body.simple-ui { font-size: 19px; line-height: 1.55; }
+body.simple-ui .page { max-width: 720px; }
+body.simple-ui button, body.simple-ui .btn { min-height: 56px; font-size: 18px; }
+body.simple-ui .nav a, body.simple-ui .dock a { font-size: 16px; }
+body.simple-ui .dock a, body.simple-ui .dock button { padding: 12px 2px; font-size: 14px; }
+body.simple-ui input, body.simple-ui select { min-height: 56px; font-size: 18px; }
+body.simple-ui .small, body.simple-ui .tiny { font-size: 16px; }
+.simple-home, .simple-plan { display: flex; flex-direction: column; gap: 18px; }
+.simple-home h1 { font-size: 36px; }
+.simple-sub, .simple-lede { color: var(--text-2); font-size: 19px; margin-top: -8px; }
+.simple-big { display: flex; align-items: center; justify-content: center; gap: 14px; width: 100%; min-height: 84px; font-size: 22px; font-weight: 600; border-radius: 28px; }
+.simple-card { display: flex; flex-direction: column; gap: 6px; padding: 20px 22px; border-radius: 24px; background: var(--surface-2); border: 1px solid var(--line); color: var(--text); text-decoration: none; }
+.simple-card strong { font-size: 22px; letter-spacing: -0.01em; }
+.simple-card p, .simple-card li { font-size: 18px; color: var(--text-2); margin: 0; }
+.simple-card ul { margin: 4px 0 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; }
+.simple-card.good { flex-direction: row; align-items: center; gap: 16px; border-color: color-mix(in srgb, var(--good) 50%, transparent); }
+.simple-card.warn { border-color: color-mix(in srgb, var(--warn, #e0a030) 60%, transparent); }
+.simple-card.link:hover { border-color: var(--a); }
+.simple-go { margin-top: 6px; color: var(--orchid-text); font-weight: 600; font-size: 18px; }
+.simple-plan h2 { font-size: 28px; margin: 10px 0 8px; }
+.simple-plan h3 { font-size: 22px; margin: 14px 0 10px; }
+.simple-days { display: flex; gap: 10px; flex-wrap: wrap; }
+.simple-days button { background: var(--surface-2); color: var(--text); border: 1px solid var(--line); min-width: 96px; }
+.simple-days button.on { background: var(--orchid-wash); border-color: var(--a); font-weight: 700; }
+.simple-steps { list-style: decimal; margin: 0; padding-left: 28px; display: flex; flex-direction: column; gap: 14px; }
+.simple-steps li { font-size: 21px; padding-left: 4px; }
+.simple-steps li strong { display: block; font-weight: 600; }
+.simple-steps li span { display: block; color: var(--text-2); font-size: 19px; }
+.simple-note { color: var(--text-2); font-size: 18px; }
+
+.support-banner { position: sticky; top: 0; z-index: 30; border-radius: 0; align-items: center; justify-content: space-between; }
+.connection-banner { position: fixed; left: 12px; right: 12px; bottom: 84px; z-index: 60; justify-content: center; box-shadow: var(--shadow-md, 0 6px 20px rgba(0,0,0,.18)); }
+@media (min-width: 861px) { .connection-banner { left: 50%; right: auto; bottom: 20px; transform: translateX(-50%); } }

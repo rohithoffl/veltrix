@@ -8,15 +8,18 @@ from sqlalchemy import text
 
 from ..common import audit, normalise_phone
 from ..config import settings
-from ..crypto import phone_hash
+from ..crypto import decrypt_text, encrypt_text, phone_hash
 from ..db import get_db
 from ..security import (
     AnyUser, User, burn_time, check_throttle, client_ip, create_token, current_platform_admin,
     hash_secret, record_attempt, verify_secret,
 )
+from ..services import totp
+from ..services.monitoring import security_event
 from ..services.people import create_person, validate_password, validate_pin
 from ..services.whatsapp import send_welcome_background
 from ..themes import theme_out
+from .branding import logo_version
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -73,7 +76,7 @@ def gym_public(code: str, db=Depends(get_db)):
     t = _tenant_by_code(db, code)
     if t is None or not t["active"]:
         raise HTTPException(404, "We couldn't find a gym with that code")
-    return {"code": t["code"], "name": t["name"], "theme": theme_out(t)}
+    return {"code": t["code"], "name": t["name"], "theme": theme_out(t), "logo_v": logo_version(db, str(t["id"]))}
 
 
 @router.get("/gym/{code}/manifest.webmanifest")
@@ -99,6 +102,18 @@ def gym_manifest(code: str, db=Depends(get_db)):
                     headers={"Cache-Control": "public, max-age=3600"})
 
 
+def _note_failure(db, tenant, ip: str, key: str) -> None:
+    """Writes a security event when failures pile up for one account (once, when the lock-out limit is reached)."""
+    fails = db.execute(
+        text("select count(*) from login_attempts where key = :k and not success and created_at > now() - interval '15 minutes'"),
+        {"k": key},
+    ).scalar()
+    if fails == settings.login_max_failures:
+        security_event(db, "login_locked", tenant_id=tenant["id"] if tenant else None, ip=ip,
+                       detail=f"{fails} failed sign-ins in 15 minutes")
+        db.commit()
+
+
 def _login(db, request: Request, tenant, *, where: str, params: dict, secret: str, throttle_id: str, role_filter: str):
     ip = client_ip(request)
     key = f"{tenant['id'] if tenant else 'none'}|{throttle_id}"
@@ -115,9 +130,11 @@ def _login(db, request: Request, tenant, *, where: str, params: dict, secret: st
     if user is None or not user["active"]:
         burn_time(secret)
         record_attempt(db, key, ip, False)
+        _note_failure(db, tenant, ip, key)
         raise HTTPException(401, GENERIC_FAIL)
     if not verify_secret(secret, user["secret_hash"]):
         record_attempt(db, key, ip, False)
+        _note_failure(db, tenant, ip, key)
         raise HTTPException(401, GENERIC_FAIL)
     record_attempt(db, key, ip, True)
     db.execute(text("update users set last_login_at = now() where id = :u"), {"u": user["id"]})
@@ -186,12 +203,13 @@ def me(user: User = AnyUser, db=Depends(get_db)):
     row = db.execute(
         text("""
             select u.full_name, u.email, u.role, u.member_code, u.phone_last4, u.secret_kind, u.whatsapp_opt_in,
-                   exists(select 1 from member_profiles p where p.user_id = u.id) as has_profile
+                   exists(select 1 from member_profiles p where p.user_id = u.id) as has_profile,
+                   u.ui_mode, (select p.age from member_profiles p where p.user_id = u.id) as age
             from users u where u.id = :u
         """),
         {"u": user.id},
     ).mappings().first()
-    from ..tiers import FEATURES, tier_for
+    from ..tiers import features_for, tier_for
 
     tier = tier_for(db, user.tenant_id)
     look = db.execute(text("select theme, theme_a, theme_b from tenants where id = :t"), {"t": user.tenant_id}).mappings().first()
@@ -199,14 +217,19 @@ def me(user: User = AnyUser, db=Depends(get_db)):
         **dict(row),
         "id": user.id,
         "tier": tier,
-        "features": sorted(FEATURES[tier]),
-        "gym": {"name": user.tenant_name, "code": user.tenant_code, "timezone": user.timezone, "theme": theme_out(look)},
+        "features": sorted(features_for(db, user.tenant_id)),
+        "simple_ui": (row["ui_mode"] == "simple") or (row["ui_mode"] == "auto" and (row["age"] or 0) >= 40),
+        "gym": {"name": user.tenant_name, "code": user.tenant_code, "timezone": user.timezone, "theme": theme_out(look),
+                "logo_v": logo_version(db, user.tenant_id)},
         "payments_enabled": settings.payments_enabled,
+        "support_session": bool(user.impersonated),
     }
 
 
 @router.post("/change-secret")
 def change_secret(body: ChangeSecretIn, user: User = AnyUser, db=Depends(get_db)):
+    if user.impersonated:
+        raise HTTPException(403, "A support session can't change the owner's sign-in details")
     row = db.execute(
         text("select secret_hash, secret_kind from users where id = :u"), {"u": user.id}
     ).mappings().first()
@@ -229,6 +252,18 @@ def change_secret(body: ChangeSecretIn, user: User = AnyUser, db=Depends(get_db)
     return _issue(updated, updated["role"])
 
 
+class UiModeIn(BaseModel):
+    ui_mode: str = Field(..., pattern="^(auto|simple|full)$")
+
+
+@router.put("/me/ui-mode")
+def set_ui_mode(body: UiModeIn, user: User = AnyUser, db=Depends(get_db)):
+    """Simple screens (large type, one thing at a time) or the full screens. 'auto' picks by age."""
+    db.execute(text("update users set ui_mode = :m where id = :u"), {"m": body.ui_mode, "u": user.id})
+    db.commit()
+    return {"ok": True}
+
+
 class WhatsAppPrefIn(BaseModel):
     opt_in: bool
 
@@ -244,6 +279,8 @@ def set_whatsapp(body: WhatsAppPrefIn, user: User = AnyUser, db=Depends(get_db))
 
 @router.post("/sign-out-everywhere")
 def sign_out_everywhere(user: User = AnyUser, db=Depends(get_db)):
+    if user.impersonated:
+        raise HTTPException(403, "A support session can't sign the owner out")
     db.execute(text("update users set token_version = token_version + 1 where id = :u"), {"u": user.id})
     db.commit()
     return {"ok": True}
@@ -254,6 +291,7 @@ def sign_out_everywhere(user: User = AnyUser, db=Depends(get_db)):
 class PlatformLoginIn(BaseModel):
     email: str = Field(..., max_length=160)
     password: str = Field(..., max_length=200)
+    code: str = Field("", max_length=10)  # the 6-digit code from the authenticator app, once 2FA is on
 
 
 @router.post("/platform/login")
@@ -263,18 +301,78 @@ def platform_login(body: PlatformLoginIn, request: Request, db=Depends(get_db)):
     key = f"platform|{email}"
     check_throttle(db, key, ip)
     row = db.execute(
-        text("select id, password_hash, token_version from platform_admins where email = :e"), {"e": email}
+        text("""select id, password_hash, token_version, totp_enabled, totp_secret_enc, totp_last_step
+                from platform_admins where email = :e"""),
+        {"e": email},
     ).mappings().first()
     if row is None:
         burn_time(body.password)
     if row is None or not verify_secret(body.password, row["password_hash"]):
         record_attempt(db, key, ip, False)
+        security_event(db, "platform_login_failed", ip=ip, detail=email[:120])
+        db.commit()
         raise HTTPException(401, GENERIC_FAIL)
+    if row["totp_enabled"]:
+        if not body.code.strip():
+            raise HTTPException(428, "Enter the 6-digit code from your authenticator app.")
+        step = totp.verify(decrypt_text(row["totp_secret_enc"]), body.code, row["totp_last_step"])
+        if step is None:
+            record_attempt(db, key, ip, False)
+            security_event(db, "platform_2fa_failed", ip=ip, detail=email[:120])
+            db.commit()
+            raise HTTPException(401, "That code isn't right or has already been used. Wait for the next one.")
+        db.execute(text("update platform_admins set totp_last_step = :s where id = :i"), {"s": step, "i": row["id"]})
     record_attempt(db, key, ip, True)
-    token = create_token(kind="platform", subject=row["id"], version=row["token_version"], lifetime=timedelta(hours=8))
+    token = create_token(kind="platform", subject=row["id"], version=row["token_version"],
+                         lifetime=timedelta(hours=settings.platform_token_hours))
     return {"access_token": token, "token_type": "bearer", "role": "platform"}
 
 
 @router.get("/platform/me")
-def platform_me(admin=Depends(current_platform_admin)):
-    return {"id": admin.id, "email": admin.email, "full_name": admin.full_name, "role": "platform"}
+def platform_me(admin=Depends(current_platform_admin), db=Depends(get_db)):
+    enabled = db.execute(text("select totp_enabled from platform_admins where id = :i"), {"i": admin.id}).scalar()
+    return {"id": admin.id, "email": admin.email, "full_name": admin.full_name, "role": "platform",
+            "totp_enabled": bool(enabled)}
+
+
+class TotpCodeIn(BaseModel):
+    code: str = Field("", max_length=10)
+    password: str = Field(..., max_length=200)
+
+
+@router.post("/platform/2fa/setup")
+def platform_2fa_setup(admin=Depends(current_platform_admin), db=Depends(get_db)):
+    """Starts two-factor set-up: returns the key and an otpauth link for the authenticator app. Not active until confirmed."""
+    seed = totp.new_seed()
+    db.execute(text("""update platform_admins set totp_secret_enc = :s, totp_enabled = false, totp_last_step = null
+                       where id = :i"""), {"s": encrypt_text(seed), "i": admin.id})
+    db.commit()
+    return {"key": seed, "otpauth_uri": totp.provisioning_uri(seed, admin.email)}
+
+
+@router.post("/platform/2fa/enable")
+def platform_2fa_enable(body: TotpCodeIn, admin=Depends(current_platform_admin), db=Depends(get_db)):
+    row = db.execute(text("select totp_secret_enc, password_hash from platform_admins where id = :i"),
+                     {"i": admin.id}).mappings().first()
+    if not row["totp_secret_enc"] or not verify_secret(body.password, row["password_hash"]):
+        raise HTTPException(400, "Start set-up again and check your password")
+    step = totp.verify(decrypt_text(row["totp_secret_enc"]), body.code)
+    if step is None:
+        raise HTTPException(400, "That code isn't right. Check the time on your phone and try the next code.")
+    db.execute(text("update platform_admins set totp_enabled = true, totp_last_step = :s where id = :i"),
+               {"s": step, "i": admin.id})
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/platform/2fa/disable")
+def platform_2fa_disable(body: TotpCodeIn, admin=Depends(current_platform_admin), db=Depends(get_db)):
+    row = db.execute(text("""select totp_secret_enc, totp_enabled, password_hash, totp_last_step
+                             from platform_admins where id = :i"""), {"i": admin.id}).mappings().first()
+    if not verify_secret(body.password, row["password_hash"]):
+        raise HTTPException(400, "Your password isn't right")
+    if row["totp_enabled"] and totp.verify(decrypt_text(row["totp_secret_enc"]), body.code, row["totp_last_step"]) is None:
+        raise HTTPException(400, "That code isn't right")
+    db.execute(text("update platform_admins set totp_enabled = false, totp_secret_enc = null where id = :i"), {"i": admin.id})
+    db.commit()
+    return {"ok": True}

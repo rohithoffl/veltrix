@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Icon } from '../../components/Icon';
 import { RecordPaymentModal } from '../../components/PaymentForm';
 import { Empty, ErrorNote, PageHead, Person, Skeleton, useToast } from '../../components/ui';
-import { openPdf } from '../../lib/api';
+import { api, openPdf } from '../../lib/api';
 import { METHOD_LABEL, PURPOSE_LABEL, dateTime, paise, paiseExact } from '../../lib/format';
 import { useApi } from '../../lib/useApi';
 
@@ -12,6 +12,15 @@ const iso = (d) => d.toLocaleDateString('en-CA');
 export default function Billing() {
   const [params, setParams] = useSearchParams();
   const toast = useToast();
+  async function sendInvoice(id) {
+    try {
+      const share = await api.post(`/billing/invoices/${id}/share`);
+      if (!share.whatsapp_url) return toast('This invoice has no phone number to send to.', 'error');
+      window.open(share.whatsapp_url, '_blank', 'noopener');
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  }
   const now = new Date();
   const [range, setRange] = useState({ from: iso(new Date(now.getFullYear(), now.getMonth(), 1)), to: iso(now), method: '', purpose: '' });
   const qs = new URLSearchParams({ date_from: range.from, date_to: range.to, page_size: '200' });
@@ -81,7 +90,11 @@ export default function Billing() {
                         <button className="quiet small" onClick={() => openPdf(`/billing/invoices/${p.invoice_id}.pdf`, `${p.invoice_number}.pdf`).catch((e) => toast(e.message, 'error'))}>
                           <Icon name="download" size={15} className="" />{p.invoice_number}
                         </button>
-                      ) : <span className="faint small">—</span>}</td>
+                      ) : <span className="faint small">—</span>}
+                        {p.invoice_id && (
+                          <button className="quiet small" aria-label={`Send invoice ${p.invoice_number} on WhatsApp`} title="Send on WhatsApp"
+                            onClick={() => sendInvoice(p.invoice_id)}><Icon name="whatsapp" size={15} className="" /></button>
+                        )}</td>
                     </tr>
                   ))}
                 </tbody>

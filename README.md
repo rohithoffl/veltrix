@@ -1,7 +1,7 @@
 # Veltrix
 
 Gym management for Indian gyms: packages and offers, memberships and renewals, GST invoices, WhatsApp welcome and renewal reminders, geofenced check-ins and streaks,
-trainer shifts, a fridge store, and coaching (plans, weekly check-ins, chat), with an owner dashboard.
+trainer shifts, a shop (fridge, supplements, cafe, marketplace) run on member requests, a UPI scanner for paying the gym, and coaching (plans, weekly check-ins, chat), with an owner dashboard.
 
 ```
 veltrix/
@@ -115,10 +115,21 @@ streak anti-cheat rules, shifts, coaching and the dashboard. CI runs it on every
   The trainer scorecard is `/coach/scorecard`.
 - **Photos:** resized in the browser to 480 px JPEG (~40 KB), stored in Postgres, served only to the gym's
   staff and the member. The app's install link uses a per-gym manifest (`/auth/gym/<code>/manifest.webmanifest`).
-- **Look:** each gym has a colour scheme (8 presets or two custom colours), chosen at onboarding and
-  changeable in Settings → Look. It is applied as CSS variables (`--a`, `--b`, `--c`) in
-  `frontend/src/lib/theme.jsx`; preset keys match `backend/app/themes.py`. Dark/light mode is per device.
+- **Look and branding:** a gym's colour scheme (8 presets or two custom colours) can be changed only by the Veltrix team
+  (gym page, Details and branding); owners and staff can only switch light or dark. Owners upload the gym logo in
+  Settings; it shows with the gym name on sign-in, the menu, the mobile top bar and invoices. Veltrix's own marks (tab
+  icon, sign-in corner mark, "(c) 2026 Veltrix" under the profile card) are fixed. Colours are CSS variables (`--a`, `--b`,
+  `--c`) in `frontend/src/lib/theme.jsx`; preset keys match `backend/app/themes.py`.
+- **Add-ons and GST:** PT and activities (Zumba, swimming, MMA...) are packages with their own price and GST rate and need an
+  active membership. Prices include GST; the rate is frozen on the invoice. No GSTIN means no tax on receipts.
+- **Gym lifecycle:** trial, subscribed, suspended or closed, set by the Veltrix team (gym page, Trial and billing). Features can be
+  switched on or off per gym (gym page, Features); the server enforces it. Suspending signs everyone out at once.
+- **Veltrix console:** Overview (paid, on trial, really using), Gyms (by status), per-gym Tracker (usage, speed, errors, payments,
+  logs), Monitoring (uptime, security events) and Security (two-step sign-in with an authenticator app).
+- **Simple screens:** members aged 40+ (or who choose it in Account) get Home, My plan and Account only, with larger text and
+  plans in plain sentences.
+- **Erasing a member:** owner, then member, then Erase data. Personal and health data go; payments and invoices stay.
 - **Online payments:** confirmed only by the signed Razorpay webhook. If stock ran out, the payment is
   refunded automatically.
 
-Deployment: see [DEPLOY.md](DEPLOY.md).
+Deployment: see [DEPLOY.md](DEPLOY.md). Documentation: `docs/` (technical) and `docs/legal/` (templates a lawyer must review).

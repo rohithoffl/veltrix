@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { BadgeGrid, LevelCard, RewardProgress } from '../../components/Achievements';
 import { Challenges } from '../../components/Leaderboard';
 import { Icon } from '../../components/Icon';
+import { SimpleHome } from '../../components/SimpleHome';
 import { ErrorNote, Meter, PageSkeleton, Segmented, useToast } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -68,6 +69,13 @@ export default function Home() {
     } catch (err) {
       toast(err.message, 'error');
     }
+  }
+
+  if (me.simple_ui) {
+    return (
+      <SimpleHome name={me.full_name.split(' ')[0]} gym={me.gym.name} s={s} mem={mem} inside={inside} busy={busy}
+        onCheckIn={checkIn} plan={!coaching || sum.data?.has_plan !== false} />
+    );
   }
 
   // Map the last 7 days onto Mon-Sun of the current week.
@@ -184,10 +192,12 @@ export default function Home() {
           <h3>Weekly check-in</h3>
           <p className="small muted" style={{ marginTop: 6 }}>{sum.data?.checked_in_this_week ? 'Done for this week. Your coach can see it.' : 'Takes 20 seconds: weight, workouts and a note for your coach.'}</p>
         </Link>}
-        <Link to="/shop" className="panel" style={{ color: 'inherit', textDecoration: 'none' }}>
-          <h3>Fridge store</h3>
-          <p className="small muted" style={{ marginTop: 6 }}>Shakes, drinks and snacks from the gym fridge.</p>
-        </Link>
+        {['store', 'supplements', 'cafe', 'marketplace'].some((k) => (me.features || []).includes(k)) && (
+          <Link to="/shop" className="panel" style={{ color: 'inherit', textDecoration: 'none' }}>
+            <h3>Shop</h3>
+            <p className="small muted" style={{ marginTop: 6 }}>Ask for shakes, drinks, snacks and more. The desk brings it to you.</p>
+          </Link>
+        )}
         {mem?.active && (
           <Link to="/account" className="panel" style={{ color: 'inherit', textDecoration: 'none' }}>
             <h3>Membership</h3>

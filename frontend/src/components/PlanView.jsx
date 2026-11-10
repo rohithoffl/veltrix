@@ -68,7 +68,63 @@ export function Meals({ meals }) {
   );
 }
 
+/** Plain-language plan for the simple screens: one day at a time, big type, no tables or macros. */
+function SimplePlan({ data }) {
+  const [day, setDay] = useState(0);
+  const days = data.training?.days || [];
+  const d = days[day] || days[0];
+  return (
+    <div className="simple-plan">
+      {data.coach_notes && <div className="simple-card"><strong>From your coach</strong><p>{data.coach_notes}</p></div>}
+      {data.about && <p className="simple-lede">{data.about}</p>}
+
+      <section>
+        <h2>Exercise</h2>
+        {days.length > 1 && (
+          <div className="simple-days" role="tablist" aria-label="Choose a day">
+            {days.map((x, i) => (
+              <button key={i} type="button" role="tab" aria-selected={i === day} className={i === day ? 'on' : ''} onClick={() => setDay(i)}>
+                Day {i + 1}
+              </button>
+            ))}
+          </div>
+        )}
+        {d && (
+          <>
+            <h3>{d.title.replace(/^Day \d+: /, '')}</h3>
+            <ol className="simple-steps">
+              {d.exercises.map((e, i) => (
+                <li key={`${e.name}-${i}`}>
+                  <strong>{e.name}</strong>
+                  <span>{e.how || `${e.sets} rounds of ${e.reps} times`}</span>
+                </li>
+              ))}
+            </ol>
+          </>
+        )}
+        <p className="simple-note">{data.training?.note}</p>
+      </section>
+
+      {data.meals && (
+        <section>
+          <h2>What to eat</h2>
+          {data.targets?.note && <p className="simple-note">{data.targets.note}</p>}
+          {data.meals.meals.map((m) => (
+            <div className="simple-card" key={m.name}>
+              <strong>{m.name}</strong>
+              <ul>{m.items.map((it, i) => <li key={i}>{it.amount} {it.name}</li>)}</ul>
+            </div>
+          ))}
+          <p className="simple-note">{data.meals.note}</p>
+        </section>
+      )}
+      {data.disclaimer && <p className="simple-note">{data.disclaimer}</p>}
+    </div>
+  );
+}
+
 export function PlanView({ data }) {
+  if (data.simple) return <SimplePlan data={data} />;
   return (
     <div className="stack-lg">
       {data.coach_notes && (

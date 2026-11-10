@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from .config import settings
+from .services.monitoring import flush_in_background, usage
 
 
 class JsonFormatter(logging.Formatter):
@@ -54,8 +55,16 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["Cache-Control"] = response.headers.get("Cache-Control", "no-store")
+        response.headers["Permissions-Policy"] = "geolocation=(self), camera=(self), microphone=(), payment=(self)"
+        response.headers["Cross-Origin-Resource-Policy"] = "cross-origin"
+        if response.headers.get("content-type", "").startswith("application/json"):
+            response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
         if settings.is_production:
             response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        if request.url.path not in ("/health", "/ready"):
+            usage.record(getattr(request.state, "tenant_id", None), response.status_code, ms)
+            if usage.due():
+                flush_in_background()
         if request.url.path not in ("/health",):
             access_log.info(
                 "%s %s %s %sms", request.method, request.url.path, response.status_code, ms,

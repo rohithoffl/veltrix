@@ -8,11 +8,11 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text
 
 from ..common import GeoIn, audit, parse_uuid, today_for
-from ..services.billing import get_plan
-from ..services.offers import bonus_text, offer_text, offers_for, period_end, plan_length, public_offer, quote, validate_offer_payload
+from ..services.billing import get_plan, plan_rate, tenant_tax
+from ..services.offers import active_offers, bonus_text, offer_text, offers_for, period_end, plan_length, public_offer, quote, validate_offer_payload
 from ..config import settings
 from ..db import get_db
-from ..tiers import effective_tier
+from ..tiers import effective_tier, require_feature
 from ..security import AdminUser, AnyUser, User
 
 router = APIRouter(prefix="/gym", tags=["gym"])
@@ -52,7 +52,10 @@ class LocationIn(GeoIn):
 
 class PlanIn(BaseModel):
     name: str = Field(..., min_length=1, max_length=80)
-    kind: str = Field(..., pattern="^(membership|pt)$")
+    kind: str = Field(..., pattern="^(membership|pt|activity)$")
+    activity: str = Field("", max_length=40)           # label for activity packages: "Zumba", "Swimming"
+    sessions: int | None = Field(None, ge=1, le=400)   # PT: one-to-one sessions included
+    gst_rate: float | None = Field(None, ge=0, le=28)  # this package's GST %, empty = the gym's default
     duration_unit: Literal["months", "days"] = "months"
     duration_value: int = Field(..., ge=1, le=1100)
     bonus_months: int = Field(0, ge=0, le=24)
@@ -74,12 +77,16 @@ class PlanIn(BaseModel):
     def row(self) -> dict:
         if self.duration_unit == "months" and self.duration_value > 36:
             raise HTTPException(422, "A plan can be at most 36 months")
+        if self.kind == "activity" and not self.activity.strip():
+            raise HTTPException(422, "Say which activity this package is for, for example Zumba or Swimming")
         months = self.duration_value if self.duration_unit == "months" else None
         days = self.duration_value * 30 if months else self.duration_value
         return {
             "name": self.name.strip(), "kind": self.kind, "duration_days": days, "duration_months": months,
             "bonus_months": self.bonus_months, "bonus_days": self.bonus_days, "price_inr": self.price_inr,
             "benefits": self.benefits, "description": self.description.strip(), "active": self.active, "sort": self.sort,
+            "activity": self.activity.strip() if self.kind == "activity" else "",
+            "sessions": self.sessions if self.kind == "pt" else None, "gst_rate": self.gst_rate,
         }
 
 
@@ -154,7 +161,7 @@ def put_location(body: LocationIn, user: User = AdminUser, db=Depends(get_db)):
 # ---------------------------------------------------------------- plans
 
 PLAN_COLUMNS = """id, name, kind, duration_days, duration_months, bonus_months, bonus_days, benefits, description,
-                  price_inr, active, sort"""
+                  price_inr, active, sort, activity, sessions, gst_rate"""
 
 
 def _plan_out(r) -> dict:
@@ -164,6 +171,7 @@ def _plan_out(r) -> dict:
     d["length"] = plan_length(d)
     d["bonus"] = bonus_text(d["bonus_months"], d["bonus_days"])
     d["benefits"] = list(d["benefits"] or [])
+    d["gst_rate"] = float(d["gst_rate"]) if d["gst_rate"] is not None else None
     return d
 
 
@@ -176,11 +184,14 @@ def plans_with_offers(db, tenant_id: str, today, include_inactive: bool = False)
         {"t": tenant_id},
     ).mappings().all()
     out = []
+    tax = tenant_tax(db, tenant_id)
+    pool = active_offers(db, tenant_id)  # read once, not once per plan and per offer
     for r in rows:
         p = _plan_out(r)
+        p["effective_gst_rate"] = float(plan_rate(p, tax))
         p["offers"] = []
-        for o in offers_for(db, tenant_id, p, today):
-            q = quote(db, tenant_id, p, str(o["id"]), today)
+        for o in offers_for(db, tenant_id, p, today, pool):
+            q = quote(db, tenant_id, p, str(o["id"]), today, pool)
             p["offers"].append({**public_offer(o), "price_inr": q["price_inr"],
                                 "bonus_months": q["bonus_months"], "bonus_days": q["bonus_days"]})
         out.append(p)
@@ -211,9 +222,10 @@ def create_plan(body: PlanIn, user: User = AdminUser, db=Depends(get_db)):
     pid = db.execute(
         text("""
             insert into membership_plans (tenant_id, name, kind, duration_days, duration_months, bonus_months,
-                                          bonus_days, price_inr, benefits, description, active, sort)
+                                          bonus_days, price_inr, benefits, description, active, sort,
+                                          activity, sessions, gst_rate)
             values (:t, :name, :kind, :duration_days, :duration_months, :bonus_months, :bonus_days, :price_inr,
-                    :benefits, :description, :active, :sort) returning id
+                    :benefits, :description, :active, :sort, :activity, :sessions, :gst_rate) returning id
         """),
         {**body.row(), "t": user.tenant_id},
     ).scalar()
@@ -229,7 +241,8 @@ def update_plan(plan_id: str, body: PlanIn, user: User = AdminUser, db=Depends(g
         text("""
             update membership_plans set name = :name, kind = :kind, duration_days = :duration_days,
               duration_months = :duration_months, bonus_months = :bonus_months, bonus_days = :bonus_days,
-              price_inr = :price_inr, benefits = :benefits, description = :description, active = :active, sort = :sort
+              price_inr = :price_inr, benefits = :benefits, description = :description, active = :active, sort = :sort,
+              activity = :activity, sessions = :sessions, gst_rate = :gst_rate
             where id = :id and tenant_id = :t returning id
         """),
         {**body.row(), "id": pid, "t": user.tenant_id},
@@ -259,7 +272,7 @@ def _offer_row(body: OfferIn, db, tenant_id: str) -> dict:
     return d
 
 
-@router.get("/offers")
+@router.get("/offers", dependencies=[Depends(require_feature("promotions"))])
 def list_offers(user: User = AdminUser, db=Depends(get_db)):
     today = today_for(user.timezone)
     rows = db.execute(
@@ -286,7 +299,7 @@ def list_offers(user: User = AdminUser, db=Depends(get_db)):
     return out
 
 
-@router.post("/offers", status_code=201)
+@router.post("/offers", status_code=201, dependencies=[Depends(require_feature("promotions"))])
 def create_offer(body: OfferIn, user: User = AdminUser, db=Depends(get_db)):
     d = _offer_row(body, db, user.tenant_id)
     oid = db.execute(
@@ -302,7 +315,7 @@ def create_offer(body: OfferIn, user: User = AdminUser, db=Depends(get_db)):
     return {"id": str(oid)}
 
 
-@router.put("/offers/{offer_id}")
+@router.put("/offers/{offer_id}", dependencies=[Depends(require_feature("promotions"))])
 def update_offer(offer_id: str, body: OfferIn, user: User = AdminUser, db=Depends(get_db)):
     oid = parse_uuid(offer_id)
     d = _offer_row(body, db, user.tenant_id)

@@ -9,7 +9,7 @@ from datetime import date, timedelta
 from typing import Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import text
@@ -18,6 +18,7 @@ from ..common import audit, normalise_phone, parse_uuid, require_user, today_for
 from ..db import get_db
 from ..security import AdminUser, AnyUser, StaffUser, User, hash_secret
 from ..services.billing import get_plan, membership_status, record_offline_payment
+from ..services.invoice_share import invoice_share
 from ..services.coaching import autopilot_from_profile, save_member_profile
 from ..services.people import create_person, full_phone, masked_phone
 from ..services.streaks import Streak, streak_state
@@ -158,7 +159,7 @@ def list_members(
 
 
 @router.post("/members", status_code=201)
-def add_member(body: MemberIn, background: BackgroundTasks, user: User = StaffUser, db=Depends(get_db)):
+def add_member(body: MemberIn, request: Request, background: BackgroundTasks, user: User = StaffUser, db=Depends(get_db)):
     """
     Sign-up at the gym by the owner or a trainer: details, fitness profile, body measurements and the first
     membership. If no PIN is given, one is generated and shown once to hand to the member.
@@ -177,6 +178,9 @@ def add_member(body: MemberIn, background: BackgroundTasks, user: User = StaffUs
             amount_inr=body.amount_inr, reference=body.reference, starts_on=body.joined_on, recorded_by=user.id,
             offer_id=parse_uuid(body.offer_id) if body.offer_id else None,
         )
+        # Trainers never see money, so only the owner gets the invoice and its WhatsApp share link.
+        if user.role == "admin":
+            result["share"] = invoice_share(db, request, user.tenant_id, result["payment"]["invoice"]["id"])
     today = today_for(user.timezone)
     if body.profile:
         save_member_profile(db, user.tenant_id, person["id"], body.profile.model_dump())
@@ -350,6 +354,44 @@ def reset_member_pin(member_id: str, user: User = AdminUser, db=Depends(get_db))
     audit(db, user.tenant_id, user.id, "member.pin_reset", mid)
     db.commit()
     return {"pin": pin}
+
+
+class EraseIn(BaseModel):
+    confirm: Literal[True]
+
+
+# Personal and health data that goes when a member asks to be erased. Payments, invoices and subscriptions stay,
+# because the gym must keep its financial records; they no longer lead to a name (see the erase endpoint below).
+ERASE_BY_USER = ("body_measurements", "checkins", "coaching_plans", "contest_preps", "member_photos", "member_profiles",
+                 "notifications", "personal_records", "coach_assignments:member_id", "messages:member_id", "pt_logs:client_id", "store_orders:member_id")
+
+
+@router.post("/members/{member_id}/erase")
+def erase_member(member_id: str, body: EraseIn, user: User = AdminUser, db=Depends(get_db)):
+    """
+    Right to erasure (DPDP Act s.12 / GDPR Art. 17). Removes the member's profile, body measurements, photo,
+    coaching plans, check-ins, messages and notification log, and turns the account into "Former member" with no
+    phone, email or working sign-in. Invoices and payment records are kept as financial records and any invoice
+    share links stop working. Cannot be undone.
+    """
+    mid = parse_uuid(member_id)
+    require_user(db, user.tenant_id, mid, "member")
+    for spec in ERASE_BY_USER:  # fixed list above, never user input
+        table, _, col = spec.partition(":")
+        db.execute(text(f"delete from {table} where {col or 'user_id'} = :u and tenant_id = :t"), {"u": mid, "t": user.tenant_id})
+    db.execute(text("update invoices set share_token_version = share_token_version + 1 where user_id = :u"), {"u": mid})
+    db.execute(
+        text("""
+            update users set full_name = 'Former member', email = :e, phone_hash = null, phone_enc = null, phone_last4 = null,
+                   secret_hash = :h, active = false, whatsapp_opt_in = false, leaderboard = 'hidden',
+                   token_version = token_version + 1
+            where id = :u and tenant_id = :t
+        """),
+        {"e": f"erased-{mid}@erased.invalid", "h": hash_secret(secrets.token_urlsafe(24)), "u": mid, "t": user.tenant_id},
+    )
+    audit(db, user.tenant_id, user.id, "member.erased", mid)
+    db.commit()
+    return {"ok": True}
 
 
 @router.put("/members/{member_id}/coach")

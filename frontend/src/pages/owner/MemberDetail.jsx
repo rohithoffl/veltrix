@@ -24,6 +24,7 @@ export default function MemberDetail() {
   const [paying, setPaying] = useState(false);
   const [pin, setPin] = useState(null);
   const [confirmOff, setConfirmOff] = useState(false);
+  const [confirmErase, setConfirmErase] = useState(false);
   const [camera, setCamera] = useState(false);
   const [photoVersion, setPhotoVersion] = useState(0);
 
@@ -62,7 +63,14 @@ export default function MemberDetail() {
                 {mem.active ? <span className="badge good">Active until {date(mem.valid_until)}</span>
                   : mem.valid_until ? <span className="badge warn">Starts soon, until {date(mem.valid_until)}</span>
                     : <span className="badge bad">{mem.expired_on ? `Expired ${date(mem.expired_on)}` : 'No membership yet'}</span>}
-                {d.status.pt.active && <span className="badge orchid">PT until {date(d.status.pt.valid_until)}</span>}
+                {d.status.pt.active && (
+                  <span className="badge orchid">
+                    PT until {date(d.status.pt.valid_until)}
+                    {d.status.pt.sessions_total ? `, ${d.status.pt.sessions_left} of ${d.status.pt.sessions_total} sessions left` : ''}
+                    {d.status.pt.trainer_name ? `, ${d.status.pt.trainer_name}` : ''}
+                  </span>
+                )}
+                {(d.status.activities || []).map((a) => <span key={a.activity} className="badge">{a.activity} until {date(a.valid_until)}</span>)}
               </div>
             </div>
           </div>
@@ -120,6 +128,7 @@ export default function MemberDetail() {
             ) : (
               <button className="secondary" onClick={() => act(() => api.patch(`/members/${id}`, { active: true }), 'Member reactivated')}>Reactivate</button>
             )}
+            {d.full_name !== 'Former member' && <button className="quiet" onClick={() => setConfirmErase(true)}>Erase data</button>}
           </div>
         </section>}
       </div>
@@ -190,6 +199,17 @@ export default function MemberDetail() {
             </div>
             <p className="small muted">Their old PIN no longer works and they've been signed out on every device.</p>
             <div className="form-actions"><button onClick={() => setPin(null)}>Done</button></div>
+          </div>
+        </Modal>
+      )}
+      {confirmErase && (
+        <Modal title={`Erase ${d.full_name}'s data?`} narrow onClose={() => setConfirmErase(false)}>
+          <div className="stack">
+            <p className="muted">Use this when a member asks you to delete their data. Their name, phone, photo, measurements, plans, check-ins and messages are removed for good and they can no longer sign in. Invoices and payments stay, because the gym must keep its financial records. This can't be undone.</p>
+            <div className="form-actions">
+              <button className="ghost" onClick={() => setConfirmErase(false)}>Cancel</button>
+              <button className="danger" onClick={() => { setConfirmErase(false); act(() => api.post(`/members/${id}/erase`, { confirm: true }), 'Member data erased'); }}>Erase for good</button>
+            </div>
           </div>
         </Modal>
       )}

@@ -123,7 +123,7 @@ def autopilot_from_profile(db, tenant_id: str, member_id: str, today: date) -> d
 
     profile = load_profile(db, member_id)
     tier = tier_for(db, tenant_id)
-    plan, flags, engine = plan_engine.generate(profile, tier)
+    plan, flags, engine = plan_engine.generate(profile, tier, cycle=_next_version(db, member_id) - 1)
     autopilot = db.execute(text("select autopilot_plans from tenants where id = :t"), {"t": tenant_id}).scalar()
     # Free gyms have no coach review step, so the basic plan (which already avoids painful joints and
     # tells the member to speak to a trainer) is always sent.
@@ -174,3 +174,42 @@ def draft_contest_schedule(show_date: date, today: date) -> list[dict]:
             continue
         out.append({"date": d.isoformat(), "weeks_out": weeks, "title": title, "detail": detail})
     return out
+
+
+# ---------------------------------------------------------------- 30-day refresh
+
+def run_plan_refresh(db, today_by_tz) -> dict:
+    """
+    Plans run for 30 days. Once a plan's `refresh_due` date has passed, a new one is built from the member's
+    answers (with their latest weigh-in) and sent, or left as a draft for the coach when a health flag needs a
+    person to look at it. Called by the daily job; one member failing never stops the rest.
+    """
+    rows = db.execute(text("""
+        select cp.user_id, cp.tenant_id, t.timezone
+        from coaching_plans cp
+        join users u on u.id = cp.user_id and u.active
+        join tenants t on t.id = cp.tenant_id and t.active
+        where cp.status = 'sent' and cp.refresh_due is not null
+          and exists (select 1 from member_profiles mp where mp.user_id = cp.user_id)
+          and not exists (select 1 from coaching_plans d where d.user_id = cp.user_id and d.status = 'needs_review')
+    """)).mappings().all()
+    refreshed = failed = 0
+    for r in rows:
+        today = today_by_tz(r["timezone"])
+        due = db.execute(text("select refresh_due from coaching_plans where user_id = :u and status = 'sent'"),
+                         {"u": r["user_id"]}).scalar()
+        if due is None or due > today:
+            continue
+        try:
+            with db.begin_nested():
+                db.execute(text("""
+                    update member_profiles set weight_kg = c.weight_kg, updated_at = now()
+                    from (select weight_kg from checkins where user_id = :u order by week_of desc limit 1) c
+                    where member_profiles.user_id = :u
+                      and exists (select 1 from checkins x where x.user_id = :u and x.week_of > :since)
+                """), {"u": r["user_id"], "since": today - timedelta(days=settings.plan_refresh_days)})
+                autopilot_from_profile(db, str(r["tenant_id"]), str(r["user_id"]), today)
+            refreshed += 1
+        except Exception:
+            failed += 1
+    return {"plans_refreshed": refreshed, "plans_failed": failed}

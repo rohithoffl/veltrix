@@ -76,8 +76,22 @@ class Settings:
     login_ip_max_failures: int = 30
     login_window_minutes: int = 15
 
-    plan_refresh_days: int = 14
+    # Workout and diet plans run for 30 days and are then due for a change.
+    plan_refresh_days: int = 30
+
+    # Platform console and monitoring
+    platform_token_hours: int = 4
+    impersonation_minutes: int = 30
+    usage_flush_seconds: int = 60  # 0 turns the background flush off (tests flush by hand)
+    slow_request_ms: int = 1500
+    invoice_link_days: int = 90
+    public_api_url: str = ""  # e.g. https://veltrix-api.onrender.com; falls back to the request's own host
     extra: dict = field(default_factory=dict)
+
+    @property
+    def signing_key(self) -> str:
+        """The key that signs tokens and share links."""
+        return self.secret_key
 
     @property
     def is_production(self) -> bool:
@@ -137,6 +151,10 @@ def load_settings() -> Settings:
         twilio_content_sid_welcome=os.getenv("TWILIO_CONTENT_SID_WELCOME", "").strip(),
         twilio_content_sid_renewal=os.getenv("TWILIO_CONTENT_SID_RENEWAL", "").strip(),
         twilio_sandbox_join=os.getenv("TWILIO_SANDBOX_JOIN", "").strip(),
+        platform_token_hours=int(os.getenv("PLATFORM_TOKEN_HOURS", "4")),
+        usage_flush_seconds=int(os.getenv("USAGE_FLUSH_SECONDS", "60")),
+        slow_request_ms=int(os.getenv("SLOW_REQUEST_MS", "1500")),
+        public_api_url=os.getenv("PUBLIC_API_URL", "").strip().rstrip("/"),
     )
 
 

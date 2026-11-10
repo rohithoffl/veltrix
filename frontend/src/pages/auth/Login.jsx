@@ -4,7 +4,7 @@ import { InstallPrompt } from '../../components/InstallPrompt';
 import { AuthLayout } from '../../components/AuthLayout';
 import { useGymTheme } from '../../lib/theme';
 import { Segmented } from '../../components/ui';
-import { GYM_KEY, api } from '../../lib/api';
+import { GYM_KEY, api, takeExpiredNotice } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 
 function readGym() {
@@ -42,7 +42,7 @@ export default function Login() {
   const [pin, setPin] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState(() => (takeExpiredNotice() ? 'You were signed out. Please sign in again.' : ''));
   const [busy, setBusy] = useState(false);
   const gym = useGymLookup(code);
   useGymTheme(gym ? gym.theme : null);
@@ -74,7 +74,7 @@ export default function Login() {
   }
 
   return (
-    <AuthLayout top={<Link to="/platform/login" className="small faint">Veltrix team</Link>}>
+    <AuthLayout gym={gym || null} top={<Link to="/platform/login" className="small faint">Veltrix team</Link>}>
       {codeLocked && gym && <InstallPrompt gymName={gym.name} force={search.get('welcome') === '1'} />}
       <h1>Sign in</h1>
       <p className="gym-tag">

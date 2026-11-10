@@ -16,5 +16,5 @@ export function MemberPhoto({ id, name, size = 56, hasPhoto = true, version = 0 
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
   }, [id, hasPhoto, version]);
   if (!src) return <Avatar name={name} size={size} />;
-  return <img className="member-photo" src={src} alt={name} width={size} height={size} style={{ width: size, height: size }} />;
+  return <img className="member-photo" src={src} alt={name} width={size} height={size} loading="lazy" decoding="async" style={{ width: size, height: size }} />;
 }

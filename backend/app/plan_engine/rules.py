@@ -83,7 +83,7 @@ def _pick(pattern: str, level: int, pains: set, variant: int, used: set):
     return fresh[variant % len(fresh)]
 
 
-def training(p: dict) -> dict:
+def training(p: dict, cycle: int = 0) -> dict:
     days = int(p["days_per_week"])
     split_name, day_names = SPLITS[days]
     level = LEVEL[p["experience"]]
@@ -96,7 +96,7 @@ def training(p: dict) -> dict:
         used: set = set()
         exercises = []
         for slot, pattern in enumerate(DAY_TEMPLATES[name]):
-            ex = _pick(pattern, level, pains, variant + slot // 4, used)
+            ex = _pick(pattern, level, pains, variant + slot // 4 + cycle, used)
             if ex is None:
                 skipped.add(pattern)
                 continue
@@ -223,14 +223,14 @@ def flags_for(p: dict) -> list[str]:
     return flags
 
 
-def generate(p: dict) -> tuple[dict, list[str]]:
+def generate(p: dict, cycle: int = 0) -> tuple[dict, list[str]]:
     t = targets(p)
     plan = {
         "about": (f"{p['age']} y, {p['sex']}, {float(p['height_cm']):g} cm, {float(p['weight_kg']):g} kg, BMI {t['bmi']}, "
                   f"{p['experience']}, {p['days_per_week']} days/week, {DIET_LABELS[p['diet']].lower()}, "
                   f"goal: {GOAL_LABELS[p['goal']].lower()}"),
         "targets": t,
-        "training": training(p),
+        "training": training(p, cycle),
         "meals": meals(p, t),
         "coach_notes": "",
         "disclaimer": DISCLAIMER,
@@ -246,7 +246,7 @@ BASIC_DAYS = {
 }
 
 
-def generate_basic(p: dict) -> tuple[dict, list[str]]:
+def generate_basic(p: dict, cycle: int = 0) -> tuple[dict, list[str]]:
     """
     Free tier: the same safe starter template for everyone at a level, 2 to 4 days of full-body training.
     No calorie targets or meals. Painful joints are still respected, because that's a safety matter.
@@ -257,7 +257,7 @@ def generate_basic(p: dict) -> tuple[dict, list[str]]:
     for i, name in enumerate(BASIC_DAYS[days_n]):
         exercises, used = [], set()
         for pattern in DAY_TEMPLATES[name][:6]:
-            ex = _pick(pattern, 1, pains, 0, used)
+            ex = _pick(pattern, 1, pains, cycle, used)
             if ex is None:
                 continue
             used.add(ex[0])

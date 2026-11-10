@@ -65,20 +65,30 @@ def _applies(o: dict, plan: dict, today: date) -> bool:
     return plan["kind"] == "membership"
 
 
-def offers_for(db, tenant_id: str, plan: dict, today: date) -> list[dict]:
+def active_offers(db, tenant_id: str) -> list[dict]:
+    from ..tiers import has_feature  # local import: tiers needs the database layer, which needs this package
+
+    if not has_feature(db, tenant_id, "promotions"):  # the Veltrix team switched promotions off for this gym
+        return []
     rows = db.execute(
         text("select * from offers where tenant_id = :t and active order by created_at"), {"t": tenant_id}
     ).mappings().all()
-    return [dict(o) for o in rows if _applies(dict(o), plan, today)]
+    return [dict(o) for o in rows]
 
 
-def quote(db, tenant_id: str, plan: dict, offer_id: str | None, today: date) -> dict:
+def offers_for(db, tenant_id: str, plan: dict, today: date, offers: list[dict] | None = None) -> list[dict]:
+    """Offers that apply to this plan today. Pass `offers` (from active_offers) when quoting many plans, to read them once."""
+    pool = offers if offers is not None else active_offers(db, tenant_id)
+    return [o for o in pool if _applies(o, plan, today)]
+
+
+def quote(db, tenant_id: str, plan: dict, offer_id: str | None, today: date, offers: list[dict] | None = None) -> dict:
     """What this plan costs and how long it lasts today, with an optional offer. Raises if the offer doesn't apply."""
     price = plan["price_inr"]
     bonus_m, bonus_d = plan.get("bonus_months") or 0, plan.get("bonus_days") or 0
     offer = None
     if offer_id:
-        offer = next((o for o in offers_for(db, tenant_id, plan, today) if str(o["id"]) == str(offer_id)), None)
+        offer = next((o for o in offers_for(db, tenant_id, plan, today, offers) if str(o["id"]) == str(offer_id)), None)
         if offer is None:
             raise HTTPException(409, "That offer has ended or doesn't apply to this plan")
         if offer["kind"] == "bonus_months":

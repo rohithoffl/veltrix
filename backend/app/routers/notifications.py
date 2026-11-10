@@ -1,16 +1,19 @@
 """Owner's WhatsApp settings and log, and the daily job that sends renewal reminders."""
 import hmac
 import logging
+import time
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
-from ..common import audit, normalise_phone
+from ..common import audit, normalise_phone, today_for
 from ..config import settings
 from ..crypto import encrypt_text
 from ..db import get_db
 from ..security import AdminUser, User
+from ..services.coaching import run_plan_refresh
+from ..services.monitoring import record_uptime
 from ..services.whatsapp import _tenant, channel, run_renewal_reminders, send
 from ..tiers import has_feature
 
@@ -141,5 +144,21 @@ def daily_job(x_job_secret: str = Header(""), db=Depends(get_db)):
     if not settings.jobs_secret or not hmac.compare_digest(x_job_secret, settings.jobs_secret):
         raise HTTPException(403, "Forbidden")
     summary = run_renewal_reminders(db)
+    summary.update(run_plan_refresh(db, today_for))
+    db.commit()
     log.info("daily job: %s", summary)
     return summary
+
+
+@router.post("/jobs/heartbeat")
+def heartbeat(x_job_secret: str = Header(""), db=Depends(get_db)):
+    """
+    Called by the 10-minute keep-alive pinger. Records that the API and database answered, and how fast.
+    A gap in these records is how downtime is measured (see the platform console).
+    """
+    if not settings.jobs_secret or not hmac.compare_digest(x_job_secret, settings.jobs_secret):
+        raise HTTPException(403, "Forbidden")
+    started = time.perf_counter()
+    db.execute(text("select 1"))
+    record_uptime(db, True, round((time.perf_counter() - started) * 1000))
+    return {"status": "ok"}

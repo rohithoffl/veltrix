@@ -25,7 +25,19 @@ def validate_password(password: str) -> str:
         raise HTTPException(422, "Password must be at least 8 characters")
     if len(password.encode()) > 72:
         raise HTTPException(422, "Password must be 72 bytes or fewer")
+    if not (any(c.isalpha() for c in password) and any(c.isdigit() for c in password)):
+        raise HTTPException(422, "Use both letters and numbers in the password")
+    if password.lower() in COMMON_PASSWORDS or len(set(password)) < 4:
+        raise HTTPException(422, "That password is too common. Pick something only you would think of.")
     return password
+
+
+# The passwords attackers try first. Not a complete list, just the worst offenders.
+COMMON_PASSWORDS = {
+    "password1", "password12", "password123", "passw0rd", "qwerty123", "qwerty1234", "abc12345", "abcd1234",
+    "iloveyou1", "welcome1", "welcome123", "admin123", "admin1234", "letmein123", "gym12345", "gym123456",
+    "12345678a", "123456789a", "a1234567", "a12345678", "india123", "india1234", "test1234", "changeme1",
+}
 
 
 def next_member_code(db, tenant_id: str) -> str:

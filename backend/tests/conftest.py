@@ -3,16 +3,22 @@ Tests run against a real PostgreSQL database (TEST_DATABASE_URL), recreated for 
 Example: TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/veltrix_test pytest
 """
 import os
+import time
 import uuid
 
 import psycopg
 import pytest
+
+# Gyms run on IST; make the test process agree, so date.today() matches the gym's "today".
+os.environ["TZ"] = "Asia/Kolkata"
+time.tzset()
 
 ADMIN_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://postgres@localhost:5432/veltrix_test")
 os.environ["DATABASE_URL"] = ADMIN_URL
 os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("FRONTEND_ORIGINS", "http://localhost:5173")
 os.environ["RAZORPAY_WEBHOOK_SECRET"] = "test-webhook-secret"
+os.environ["USAGE_FLUSH_SECONDS"] = "0"  # tests flush usage counters by hand
 
 
 def _recreate_database(url: str) -> None:

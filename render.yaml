@@ -59,3 +59,11 @@ services:
         sync: false       # e.g. "join bright-tiger" from Twilio > Messaging > Try it out > Send a WhatsApp message
       - key: JOBS_SECRET
         sync: false       # random string; the same value goes in the GitHub secret JOBS_SECRET
+      - key: PUBLIC_API_URL
+        sync: false       # this service's own address, e.g. https://veltrix-api.onrender.com. Used in invoice links sent on WhatsApp.
+      - key: PLATFORM_TOKEN_HOURS
+        value: "4"        # how long a Veltrix team sign-in lasts
+      - key: USAGE_FLUSH_SECONDS
+        value: "60"       # how often per-gym usage counts are saved
+      - key: SLOW_REQUEST_MS
+        value: "1500"     # a request slower than this is counted as slow in the client tracker

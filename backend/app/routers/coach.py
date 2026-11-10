@@ -107,9 +107,9 @@ def today_view(scope: Literal["gym", "mine"] = Query("gym"), user: User = StaffU
         where cp.source = 'autopilot' and cp.sent_by is null and cp.sent_at >= :week and {cond}
     """), p).scalar()
     refresh = db.execute(text(f"""
-        select cp.user_id, u.full_name, u.member_code, cp.refresh_due
+        select cp.user_id, u.full_name, u.member_code, cp.refresh_due, (cp.refresh_due - :today) as days_left
         from coaching_plans cp join users u on u.id = cp.user_id
-        where cp.status = 'sent' and cp.refresh_due <= :today and {cond} order by cp.refresh_due
+        where cp.status = 'sent' and cp.refresh_due <= :today + 5 and {cond} order by cp.refresh_due
     """), p).mappings().all()
     return {
         "scope": scope,

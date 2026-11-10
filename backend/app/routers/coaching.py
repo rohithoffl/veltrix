@@ -109,7 +109,12 @@ def my_plan(user: User = MemberUser, db=Depends(get_db)):
     pending = db.execute(
         text("select count(*) from coaching_plans where user_id = :u and status = 'needs_review'"), {"u": user.id}
     ).scalar()
-    return {"plan": dict(plan) if plan else None, "pending_review": pending > 0}
+    out = dict(plan) if plan else None
+    if out and out["refresh_due"]:
+        left = (out["refresh_due"] - today_for(user.timezone)).days
+        out["days_left"] = max(left, 0)
+        out["refresh_state"] = "due" if left <= 0 else ("soon" if left <= 5 else "fresh")
+    return {"plan": out, "pending_review": pending > 0}
 
 
 @router.get("/plan.pdf", dependencies=[Depends(require_feature("plan_pdf"))])

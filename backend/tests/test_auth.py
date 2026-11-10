@@ -16,7 +16,8 @@ def test_rls_enabled_on_every_table(db):
 
 def test_gym_lookup_by_code(client, gym):
     r = client.get(f"/auth/gym/{gym.code}")
-    assert r.json() == {"code": gym.code, "name": "Iron Temple", "theme": {"key": "veltrix", "a": None, "b": None}}
+    assert r.json() == {"code": gym.code, "name": "Iron Temple", "theme": {"key": "veltrix", "a": None, "b": None},
+                        "logo_v": None}
     assert client.get("/auth/gym/no-such-gym").status_code == 404
 
 

@@ -6,7 +6,7 @@ from .conftest import GYM_POS, auth
 
 def _streak(db, gym, m, days):
     db.execute(text("""insert into member_streaks (user_id, tenant_id, current_streak, longest_streak, last_qualified_on,
-                                                   start_on, keep_by) values (:u, :t, :n, :n, current_date, current_date - :n + 1, current_date + 3)
+                                                   start_on, keep_by) values (:u, :t, :n, :n, (now() at time zone 'Asia/Kolkata')::date, (now() at time zone 'Asia/Kolkata')::date - :n + 1, (now() at time zone 'Asia/Kolkata')::date + 3)
                        on conflict (user_id) do update set current_streak = :n, longest_streak = :n"""),
                {"u": m["id"], "t": gym.id, "n": days})
     db.commit()

@@ -5,6 +5,7 @@ import { ErrorNote, PageHead, PageSkeleton, useToast } from '../../components/ui
 import { api, openPdf } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { METHOD_LABEL, date, dateTime, paiseExact, rupees } from '../../lib/format';
+import { PayByUpi } from '../../components/PayByUpi';
 import { payOnline } from '../../lib/razorpay';
 import { useApi } from '../../lib/useApi';
 
@@ -14,6 +15,7 @@ export default function Account() {
     <>
       <PageHead title="Account" sub={`${me.full_name}${me.member_code ? `, member ${me.member_code}` : ''} at ${me.gym.name}`} />
       {me.role === 'member' && <Membership />}
+      {me.role === 'member' && <SimpleScreensPref />}
       {me.role === 'member' && <WhatsAppPref />}
       {me.role === 'member' && <LeaderboardPref />}
       <ChangeSecret />
@@ -33,10 +35,13 @@ function Membership() {
   const b = useApi('/billing/me');
   const [busy, setBusy] = useState(null);
   const [chosen, setChosen] = useState({});
+  const [upi, setUpi] = useState(null);
   if (!b.data) return b.error ? <ErrorNote error={b.error} onRetry={b.reload} /> : <PageSkeleton />;
   const m = b.data.status.membership;
   const memberships = b.data.plans.filter((p) => p.kind === 'membership');
   const pt = b.data.plans.filter((p) => p.kind === 'pt');
+  const activities = b.data.plans.filter((p) => p.kind === 'activity');
+  const st = b.data.status;
 
   async function buy(plan) {
     setBusy(plan.id);
@@ -56,6 +61,7 @@ function Membership() {
 
   return (
     <>
+      {upi && <PayByUpi amount={upi.amount} note={upi.plan.name} then="After you pay, show the confirmation to the front desk. They will confirm it and start your membership." onClose={() => setUpi(null)} />}
       <section className="panel raised stack">
         <div className="row-between">
           <h3>Membership</h3>
@@ -66,9 +72,18 @@ function Membership() {
         ) : (
           <p className="muted">{m.expired_on ? `Ended on ${date(m.expired_on)}.` : 'No membership yet.'} Renew at the front desk{me.payments_enabled ? ' or below' : ''}.</p>
         )}
-        {b.data.status.pt.active && <p className="small">Personal training until {date(b.data.status.pt.valid_until)}.</p>}
+        {st.pt.active && (
+          <p className="small">
+            Personal training until {date(st.pt.valid_until)}
+            {st.pt.sessions_total ? `: ${st.pt.sessions_left} of ${st.pt.sessions_total} sessions left` : ''}
+            {st.pt.trainer_name ? ` with ${st.pt.trainer_name}` : ''}.
+          </p>
+        )}
+        {(st.activities || []).map((a) => (
+          <p className="small" key={a.activity}>{a.activity} until {date(a.valid_until)}{a.sessions_total ? `: ${a.sessions_left} of ${a.sessions_total} classes left` : ''}.</p>
+        ))}
       </section>
-      {[['Memberships', memberships], ['Personal training', pt]].map(([title, list]) => list.length > 0 && (
+      {[['Memberships', memberships], ['Personal training', pt], ['Classes and activities', activities]].map(([title, list]) => list.length > 0 && (
         <section key={title} className="stack">
           <h3>{title}</h3>
           <div className="grid-2">
@@ -107,8 +122,9 @@ function Membership() {
                       {busy === p.id ? 'Opening…' : `Pay ${rupees(offer ? offer.price_inr : p.charge_paise / 100)}`}
                     </button>
                   ) : (
-                    <span className="tiny faint">Pay at the front desk{p.offers.length ? ' and mention the offer' : ''}.</span>
+                    <span className="tiny faint">Pay at the front desk{p.offers.length ? ' and mention the offer' : ''}, or scan to pay.</span>
                   )}
+                  <button className="secondary small" style={{ alignSelf: 'flex-start' }} onClick={() => setUpi({ plan: p, amount: offer ? offer.price_inr : p.charge_paise / 100 })}>Pay by UPI</button>
                 </div>
               );
             })}
@@ -230,6 +246,37 @@ function LeaderboardPref() {
       <label className="check">
         <input type="checkbox" checked={shown} onChange={toggle} />
         <span>Show me on the gym leaderboard and TV<br /><span className="small muted">By first name only. Your badges and records stay yours either way.</span></span>
+      </label>
+    </section>
+  );
+}
+
+function SimpleScreensPref() {
+  const { me, reload } = useAuth();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  async function choose(e) {
+    const ui_mode = e.target.value;
+    setBusy(true);
+    try {
+      await api.put('/auth/me/ui-mode', { ui_mode });
+      await reload();
+      toast('Saved');
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="panel stack-sm">
+      <label className="field">
+        <strong>How the app looks</strong>
+        <select value={me.ui_mode || 'auto'} onChange={choose} disabled={busy}>
+          <option value="auto">Automatic (simple screens if you are 40 or older)</option>
+          <option value="simple">Simple screens: big text, only what you need</option>
+          <option value="full">Full screens: everything</option>
+        </select>
       </label>
     </section>
   );

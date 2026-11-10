@@ -6,6 +6,7 @@ import { AuthProvider, useAuth } from './lib/auth';
 import { ThemeProvider, useGymTheme } from './lib/theme';
 import Login from './pages/auth/Login';
 import { ProLock } from './components/ProLock';
+import { ConnectionBanner } from './components/ConnectionBanner';
 
 const Join = lazy(() => import('./pages/auth/Join'));
 const PlatformLogin = lazy(() => import('./pages/auth/PlatformLogin'));
@@ -16,6 +17,7 @@ const MemberDetail = lazy(() => import('./pages/owner/MemberDetail'));
 const Billing = lazy(() => import('./pages/owner/Billing'));
 const Floor = lazy(() => import('./pages/owner/Floor'));
 const Store = lazy(() => import('./pages/owner/Store'));
+const Requests = lazy(() => import('./pages/owner/Requests'));
 const Settings = lazy(() => import('./pages/owner/Settings'));
 const CoachToday = lazy(() => import('./pages/coach/Today'));
 const Clients = lazy(() => import('./pages/coach/Clients'));
@@ -33,8 +35,12 @@ const Records = lazy(() => import('./pages/member/Records'));
 const Scorecard = lazy(() => import('./pages/coach/Scorecard'));
 const TV = lazy(() => import('./pages/owner/TV'));
 const Gyms = lazy(() => import('./pages/platform/Gyms'));
+const GymDetail = lazy(() => import('./pages/platform/GymDetail'));
+const Overview = lazy(() => import('./pages/platform/Overview'));
+const Monitoring = lazy(() => import('./pages/platform/Monitoring'));
+const PlatformSecurity = lazy(() => import('./pages/platform/Security'));
 
-const HOME = { admin: '/dashboard', trainer: '/dashboard', member: '/home', platform: '/gyms' };
+const HOME = { admin: '/dashboard', trainer: '/dashboard', member: '/home', platform: '/overview' };
 
 function Splash({ text = 'Loading Veltrix…' }) {
   return (
@@ -102,6 +108,7 @@ function Routed() {
         <Route path="/billing" element={allow(['admin'], <Billing />)} />
         <Route path="/floor" element={allow(['admin', 'trainer'], <Floor />)} />
         <Route path="/store" element={allow(['admin'], <Store />)} />
+        <Route path="/requests" element={allow(['admin', 'trainer'], <Requests />)} />
         <Route path="/settings" element={allow(['admin'], <Settings />)} />
         <Route path="/coaching" element={allow(['admin', 'trainer'], pro('coaching', <CoachToday />))} />
         <Route path="/clients" element={allow(['admin', 'trainer'], <Clients />)} />
@@ -117,7 +124,11 @@ function Routed() {
         <Route path="/records" element={allow(['member'], <Records />)} />
         <Route path="/scorecard" element={allow(['admin', 'trainer'], <Scorecard />)} />
         <Route path="/account" element={allow(['member', 'trainer'], <Account />)} />
+        <Route path="/overview" element={allow(['platform'], <Overview />)} />
         <Route path="/gyms" element={allow(['platform'], <Gyms />)} />
+        <Route path="/gyms/:id" element={allow(['platform'], <GymDetail />)} />
+        <Route path="/monitoring" element={allow(['platform'], <Monitoring />)} />
+        <Route path="/security" element={allow(['platform'], <PlatformSecurity />)} />
       </Route>
       <Route path="*" element={<Navigate to={home} replace />} />
     </Routes>
@@ -131,6 +142,7 @@ export default function App() {
         <ThemeProvider>
         <AuthProvider>
           <ToastProvider>
+            <ConnectionBanner />
             <Suspense fallback={<div className="page"><PageSkeleton /></div>}>
               <Routed />
             </Suspense>

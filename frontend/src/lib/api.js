@@ -1,6 +1,18 @@
 export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '');
 export const TOKEN_KEY = 'veltrix.session';
 export const GYM_KEY = 'veltrix.gym';
+export const EXPIRED_KEY = 'veltrix.expired';
+
+/** True once, after a session ended by itself (expired, or signed out elsewhere), so sign-in can say why. */
+export function takeExpiredNotice() {
+  try {
+    const v = sessionStorage.getItem(EXPIRED_KEY);
+    sessionStorage.removeItem(EXPIRED_KEY);
+    return Boolean(v);
+  } catch {
+    return false;
+  }
+}
 
 export class ApiError extends Error {
   constructor(message, status) {
@@ -48,6 +60,7 @@ async function request(path, { method = 'GET', body, raw = false, signal } = {})
   if (res.status === 401 && token) {
     // The session ended (expired, signed out elsewhere, or the account changed). Return to sign-in.
     setToken(null);
+    try { sessionStorage.setItem(EXPIRED_KEY, '1'); } catch { /* ignore */ }
     window.dispatchEvent(new Event('veltrix:signed-out'));
   }
 
@@ -61,6 +74,8 @@ async function request(path, { method = 'GET', body, raw = false, signal } = {})
   }
   if (!res.ok) {
     let message = `Something went wrong (${res.status}). Please try again.`;
+    if (res.status === 403) message = "You don't have permission to do that.";
+    if (res.status === 429) message = 'Too many tries. Please wait a minute and try again.';
     if (typeof data?.detail === 'string') message = data.detail;
     throw new ApiError(message, res.status);
   }
