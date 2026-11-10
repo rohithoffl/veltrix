@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Empty, Modal, Segmented, Skeleton, useToast } from '../../components/ui';
+import { DeleteButton, Empty, Modal, Segmented, Skeleton, useToast } from '../../components/ui';
 import { api } from '../../lib/api';
 import { date } from '../../lib/format';
 import { useApi } from '../../lib/useApi';
@@ -89,7 +89,7 @@ export function Challenges() {
               <input value={edit.reward_text} onChange={(e) => setEdit({ ...edit, reward_text: e.target.value })} maxLength={160} placeholder="A free protein shake" />
             </label>
             <label className="check"><input type="checkbox" checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} />On</label>
-            <div className="form-actions"><button type="button" className="ghost" onClick={() => setEdit(null)}>Cancel</button><button>Save challenge</button></div>
+            <div className="form-actions">{edit.id && <span className="delete-slot"><DeleteButton path={`/gym/challenges/${edit.id}`} what="this challenge" onDone={() => { setEdit(null); list.reload(); }} /></span>}<button type="button" className="ghost" onClick={() => setEdit(null)}>Cancel</button><button>Save challenge</button></div>
           </form>
         </Modal>
       )}

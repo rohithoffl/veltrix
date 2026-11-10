@@ -28,6 +28,7 @@ Send `Authorization: Bearer <token>`. Tokens come from:
 | `shop` | `GET /shop/items`, `/shop/sections`; members: `POST /shop/orders`, `GET /shop/orders/mine`, `POST /shop/orders/{id}/cancel`; staff: `GET /shop/orders`, `/shop/orders/open-count`, `POST /shop/orders/{id}/close` (method cash, upi or card), `/decline`; owner: `/shop/inventory` | open when any shelf (store, supplements, cafe, marketplace) is on for the gym; `POST /shop/checkout` was removed |
 | `pay` | `GET /gym/pay` (any signed-in user), `PUT /gym/pay`, `PUT` and `DELETE /gym/pay/qr` (owner) | the gym's UPI ID and scanner image |
 | offers | `/gym/offers` | needs the `promotions` module |
+| delete | `DELETE /gym/plans/{id}` (409 once sold), `/gym/offers/{id}`, `/shop/inventory/{id}`, `/gym/rewards/{id}` (409 while a member is waiting for it), `/gym/challenges/{id}`; Veltrix team: `DELETE /platform/gyms/{id}` with `{"confirm_code": "<gym code>"}`, only for a Closed gym | owner only, except the last one |
 | `coaching`, `coach` | plans, check-ins, messages, 30-day refresh | members, trainers |
 | `notifications` | WhatsApp messages and jobs | internal |
 | `platform` | gyms, lifecycle, payments, modules, tracker, overview, monitoring, impersonate | Veltrix team only |

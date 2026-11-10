@@ -2,6 +2,7 @@ import { LEVEL_STYLE } from '../lib/play';
 import { Component, createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { avatarColor, initials } from '../lib/format';
+import { api } from '../lib/api';
 import { Icon } from './Icon';
 
 /* ---------------------------------------------------------------- toasts */
@@ -34,9 +35,13 @@ export const useToast = () => useContext(ToastContext);
 export function Modal({ title, subtitle, onClose, children, narrow = false, footer }) {
   const ref = useRef(null);
   const titleId = useId();
+  // Callers pass a fresh onClose on every render. If the effect depended on it, each keystroke would re-run it and
+  // pull focus back to the dialog, so typing stopped after one character. Keep the latest one in a ref instead.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     const prev = document.activeElement;
-    const onKey = (e) => e.key === 'Escape' && onClose();
+    const onKey = (e) => e.key === 'Escape' && closeRef.current();
     document.addEventListener('keydown', onKey);
     document.body.style.overflow = 'hidden';
     ref.current?.focus();
@@ -45,7 +50,7 @@ export function Modal({ title, subtitle, onClose, children, narrow = false, foot
       document.body.style.overflow = '';
       prev?.focus?.();
     };
-  }, [onClose]);
+  }, []);
   // Rendered into <body> so no ancestor with backdrop-filter/transform (like .panel)
   // can trap the fixed-position backdrop inside its own box.
   return createPortal(
@@ -250,4 +255,35 @@ export class ErrorBoundary extends Component {
     }
     return this.props.children;
   }
+}
+
+
+/* ---------------------------------------------------------------- delete with a second step */
+/** Delete button that asks "Sure?" in place instead of using a browser pop-up. Shows the server's reason if it refuses. */
+export function DeleteButton({ path, what, onDone, small = false, style }) {
+  const toast = useToast();
+  const [ask, setAsk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  async function go() {
+    setBusy(true);
+    try {
+      await api.del(path);
+      toast(`${what} deleted`);
+      onDone?.();
+    } catch (e) {
+      toast(e.message, 'error');
+      setAsk(false);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const cls = small ? 'small' : '';
+  if (!ask) return <button type="button" className={`danger ${cls}`} style={style} onClick={(e) => { e.stopPropagation(); setAsk(true); }}>Delete</button>;
+  return (
+    <span className="row" style={{ gap: 6, ...style }} onClick={(e) => e.stopPropagation()}>
+      <span className="small muted">Delete {what}?</span>
+      <button type="button" className={`danger ${cls}`} disabled={busy} onClick={go}>{busy ? 'Deleting…' : 'Yes, delete'}</button>
+      <button type="button" className={`ghost ${cls}`} disabled={busy} onClick={() => setAsk(false)}>Keep</button>
+    </span>
+  );
 }

@@ -254,6 +254,26 @@ def update_plan(plan_id: str, body: PlanIn, user: User = AdminUser, db=Depends(g
     return {"ok": True}
 
 
+@router.delete("/plans/{plan_id}")
+def delete_plan(plan_id: str, user: User = AdminUser, db=Depends(get_db)):
+    """Only a package nobody has bought can go. A sold one stays, because payments and invoices point at it; hide it instead."""
+    pid = parse_uuid(plan_id)
+    plan = db.execute(text("select name from membership_plans where id = :i and tenant_id = :t for update"),
+                      {"i": pid, "t": user.tenant_id}).first()
+    if plan is None:
+        raise HTTPException(404, "Package not found")
+    used = db.execute(
+        text("select (select count(*) from subscriptions where plan_id = :i) + (select count(*) from payments where plan_id = :i)"),
+        {"i": pid},
+    ).scalar()
+    if used:
+        raise HTTPException(409, "This package has been sold, so it is kept for your payment records. Hide it instead and members will no longer see it.")
+    db.execute(text("delete from membership_plans where id = :i and tenant_id = :t"), {"i": pid, "t": user.tenant_id})
+    audit(db, user.tenant_id, user.id, "plan.deleted", pid, {"name": plan[0]})
+    db.commit()
+    return {"ok": True}
+
+
 # ---------------------------------------------------------------- offers
 
 def _offer_row(body: OfferIn, db, tenant_id: str) -> dict:
@@ -335,3 +355,15 @@ def update_offer(offer_id: str, body: OfferIn, user: User = AdminUser, db=Depend
 
 
 # The colour scheme is set only by the Veltrix team (platform console), not by gym staff.
+
+
+@router.delete("/offers/{offer_id}", dependencies=[Depends(require_feature("promotions"))])
+def delete_offer(offer_id: str, user: User = AdminUser, db=Depends(get_db)):
+    """Old payments keep their amounts; they just stop pointing at the offer."""
+    oid = parse_uuid(offer_id)
+    gone = db.execute(text("delete from offers where id = :i and tenant_id = :t returning name"), {"i": oid, "t": user.tenant_id}).first()
+    if gone is None:
+        raise HTTPException(404, "Offer not found")
+    audit(db, user.tenant_id, user.id, "offer.deleted", oid, {"name": gone[0]})
+    db.commit()
+    return {"ok": True}

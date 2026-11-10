@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Empty, Modal, Segmented, Skeleton, useToast } from '../../components/ui';
+import { DeleteButton, Empty, Modal, Segmented, Skeleton, useToast } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/useApi';
 
@@ -74,7 +74,7 @@ export function Rewards() {
             </label>
             {edit.gift === 'store_item' && <p className="small muted">When it's handed over, the member picks an item and one comes off the stock.</p>}
             <label className="check"><input type="checkbox" checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} />On</label>
-            <div className="form-actions"><button type="button" className="ghost" onClick={() => setEdit(null)}>Cancel</button><button>Save reward</button></div>
+            <div className="form-actions">{edit.id && <span className="delete-slot"><DeleteButton path={`/gym/rewards/${edit.id}`} what="this reward" onDone={() => { setEdit(null); list.reload(); }} /></span>}<button type="button" className="ghost" onClick={() => setEdit(null)}>Cancel</button><button>Save reward</button></div>
           </form>
         </Modal>
       )}

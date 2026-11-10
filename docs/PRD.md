@@ -28,6 +28,7 @@ Veltrix is a gym management app sold to gyms as a service. Each gym gets its own
 | 8 | Store works as member requests (no online charge) that staff close after handing over and taking payment | Done |
 | 9 | Owner adds a UPI ID or scanner image so members can pay for memberships and store requests by scanning (confirmed manually at the desk) | Done |
 | 10 | Veltrix team switches store, supplements, cafe, marketplace and promotions on or off per gym | Done |
+| 11 | Owners can delete packages (until sold), offers, store items, rewards and challenges; the Veltrix team can delete a closed gym after typing its code | Done |
 | 7 | Client tracker: payments, usage, speed, errors, downtime, logs | Done |
 | 8 | Branding: Veltrix icon in the browser tab; gym logo and name on sign-in, menus and invoices; Veltrix credit always visible; same on phone and tablet | Done |
 | 9 | Owner sets GST per package; prices are GST-inclusive | Done |

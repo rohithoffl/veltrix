@@ -16,7 +16,7 @@ import { WhatsAppSettings } from './SettingsWhatsApp';
 function BrandingCard() {
   const { me, reload } = useAuth();
   return (
-    <section className="panel stack" style={{ marginBottom: 16 }}>
+    <section className="panel stack">
       <h3>Your logo</h3>
       <LogoUploader base="/gym" gym={me.gym} onChanged={reload} />
     </section>
@@ -77,10 +77,10 @@ function PayCard() {
     }
   }
   return (
-    <section className="panel stack" style={{ marginBottom: 16 }}>
+    <section className="panel stack">
       <h3>Pay by scanning (GPay, PhonePe, any UPI app)</h3>
       <p className="small muted">Members scan this to pay for memberships and store requests. Money goes straight to your account. Veltrix cannot see it arrive, so your desk confirms each payment and records it.</p>
-      <form className="form-grid" onSubmit={save} style={{ alignItems: 'end' }}>
+      <form className="form-row" onSubmit={save}>
         <label className="field">UPI ID<input value={v.upi_id} placeholder="yourgym@okhdfcbank" maxLength={100} onChange={(e) => setF({ ...v, upi_id: e.target.value })} /></label>
         <label className="field">Name shown in the app<input value={v.upi_name} placeholder={pay.data.gym_name} maxLength={60} onChange={(e) => setF({ ...v, upi_name: e.target.value })} /></label>
         <button disabled={busy}>Save</button>

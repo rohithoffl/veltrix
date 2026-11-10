@@ -1,0 +1,50 @@
+# Nightly encrypted copy of the whole database, kept as a private workflow artifact for 30 days.
+# Needs two repository secrets:
+#   BACKUP_DATABASE_URL  the Supabase connection string on the SESSION pooler (port 5432) or the direct one.
+#                        Do not use the port 6543 transaction pooler: pg_dump does not work through it.
+#   BACKUP_PASSPHRASE    a long random phrase. Keep a copy somewhere safe (a vault): without it
+#                        the backups cannot be opened.
+# The dump holds member names, phone numbers and health answers, so it is encrypted before it leaves this job.
+# Restore: see DEPLOY.md, "Backups".
+name: Database backup
+on:
+  schedule:
+    - cron: "30 20 * * *"   # 02:00 IST
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the two settings exist
+        env:
+          DB_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$DB_URL" ] || [ -z "$PASS" ]; then
+            echo "BACKUP_DATABASE_URL or BACKUP_PASSPHRASE is not set"; exit 1
+          fi
+      - name: Install the Postgres 16 client
+        run: |
+          sudo sh -c 'echo "deb https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
+          wget -qO- https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo tee /etc/apt/trusted.gpg.d/pgdg.asc >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-16
+      - name: Dump and encrypt
+        env:
+          DB_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          STAMP=$(date -u +%Y-%m-%d)
+          pg_dump "$DB_URL" --format=custom --no-owner --no-privileges --schema=public --file=veltrix.dump
+          test -s veltrix.dump
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$PASS" --symmetric --cipher-algo AES256 \
+              --output "veltrix-$STAMP.dump.gpg" veltrix.dump
+          rm veltrix.dump
+          ls -la
+      - uses: actions/upload-artifact@v4
+        with:
+          name: veltrix-db-backup
+          path: veltrix-*.dump.gpg
+          retention-days: 30
+          if-no-files-found: error

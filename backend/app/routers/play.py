@@ -207,6 +207,17 @@ def update_challenge(challenge_id: str, body: ChallengeIn, user: User = AdminUse
     return {"ok": True}
 
 
+@router.delete("/gym/challenges/{challenge_id}")
+def delete_challenge(challenge_id: str, user: User = AdminUser, db=Depends(get_db)):
+    cid = parse_uuid(challenge_id)
+    gone = db.execute(text("delete from challenges where id = :i and tenant_id = :t returning id"), {"i": cid, "t": user.tenant_id}).first()
+    if gone is None:
+        raise HTTPException(404, "Challenge not found")
+    audit(db, user.tenant_id, user.id, "challenge.deleted", cid)
+    db.commit()
+    return {"ok": True}
+
+
 # ---------------------------------------------------------------- leaderboard and TV
 
 Metric = Literal["counted_days", "visits", "xp"]

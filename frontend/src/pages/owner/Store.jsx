@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ErrorNote, PageHead, Skeleton, useToast } from '../../components/ui';
+import { DeleteButton, ErrorNote, PageHead, Skeleton, useToast } from '../../components/ui';
 import { api } from '../../lib/api';
 import { rupees } from '../../lib/format';
 import { useApi } from '../../lib/useApi';
@@ -36,7 +36,7 @@ export default function Store() {
     <>
       <PageHead title="Store" sub="What members can request. Stock drops when a request is closed at the desk. Shelves such as supplements, cafe and marketplace are switched on for your gym by Veltrix." />
       <section className="panel">
-        <form className="form-grid" onSubmit={add} style={{ alignItems: 'end' }}>
+        <form className="form-row" onSubmit={add}>
           <label className="field">Item<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required maxLength={120} /></label>
           {(sections.data || []).length > 1 && (
             <label className="field">Shelf
@@ -72,7 +72,10 @@ export default function Store() {
                         onBlur={(e) => Number(e.target.value) !== i.stock && patch(i.id, { stock: Number(e.target.value) }, 'Stock updated')} />
                     </td>
                     <td className="right num">{i.sold_30d}</td>
-                    <td className="right"><button className="quiet small" onClick={() => patch(i.id, { active: !i.active }, i.active ? `${i.name} hidden from members` : `${i.name} back on sale`)}>{i.active ? 'Hide' : 'Show'}</button></td>
+                    <td className="right"><span className="row" style={{ justifyContent: 'flex-end', gap: 4 }}>
+                      <button className="quiet small" onClick={() => patch(i.id, { active: !i.active }, i.active ? `${i.name} hidden from members` : `${i.name} back on sale`)}>{i.active ? 'Hide' : 'Show'}</button>
+                      <DeleteButton small path={`/shop/inventory/${i.id}`} what={i.name} onDone={inv.reload} />
+                    </span></td>
                   </tr>
                 ))}
               </tbody>

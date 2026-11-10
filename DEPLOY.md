@@ -507,6 +507,37 @@ GitHub sometimes delays scheduled runs by a few minutes, so still open the app 2
 
 ---
 
+## Backups
+
+Supabase's free plan has no point-in-time restore, so the repo includes a **Database backup** job
+(`.github/workflows/backup.yml`). Every night at 02:00 IST it dumps the whole database, encrypts it, and keeps it
+for 30 days as a private artifact on the workflow run.
+
+1. Supabase, Project Settings, Database: copy the **Session pooler** connection string (port 5432), with your
+   database password filled in.
+2. GitHub, Settings, Secrets and variables, Actions, add two repository secrets:
+   - `BACKUP_DATABASE_URL` = that string
+   - `BACKUP_PASSPHRASE` = a long random phrase. Save a copy in a password manager. Without it a backup cannot be opened.
+3. Actions, **Database backup**, **Run workflow**. When it goes green, open the run and download
+   `veltrix-db-backup`.
+
+Open a backup (on a computer with Postgres tools and gpg):
+
+```
+gpg --output veltrix.dump --decrypt veltrix-2026-11-10.dump.gpg
+pg_restore --no-owner --dbname "<a new empty database URL>" veltrix.dump
+```
+
+Practise this restore once into a throwaway database before you need it for real. A backup you have never restored
+is not yet a backup. Keep a copy off GitHub too (download one a month to a drive you control). Supabase **Pro**
+adds daily backups with a 7-day restore on top.
+
+Why not a Google Sheet: a sheet holds about 10 million cells in total, cannot keep the tables linked together,
+cannot be restored into the app, and would put every member's name, phone number and health answers in a Google
+account, which the privacy documents do not cover.
+
+---
+
 ## Part 12. Onboard the client's gym (20 min)
 
 1. `APP_URL/platform/login` → **Onboard a gym**:

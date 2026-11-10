@@ -265,3 +265,15 @@ def update_item(item_id: str, body: ItemPatch, user: User = AdminUser, db=Depend
     audit(db, user.tenant_id, user.id, "inventory.updated", iid, changes)
     db.commit()
     return {"ok": True}
+
+
+@router.delete("/inventory/{item_id}")
+def delete_item(item_id: str, user: User = AdminUser, db=Depends(get_db)):
+    """Past sales keep the item's name and price in their own record, so removing an item changes no history."""
+    iid = parse_uuid(item_id)
+    gone = db.execute(text("delete from inventory_items where id = :i and tenant_id = :t returning name"), {"i": iid, "t": user.tenant_id}).first()
+    if gone is None:
+        raise HTTPException(404, "Item not found")
+    audit(db, user.tenant_id, user.id, "inventory.deleted", iid, {"name": gone[0]})
+    db.commit()
+    return {"ok": True}

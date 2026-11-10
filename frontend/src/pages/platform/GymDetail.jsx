@@ -4,7 +4,7 @@ import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YA
 import { GymBrand } from '../../components/GymLogo';
 import { LogoUploader } from '../../components/LogoUploader';
 import { ThemePicker, themeBody } from '../../components/ThemePicker';
-import { Empty, ErrorNote, PageSkeleton, Tabs, useToast } from '../../components/ui';
+import { Empty, ErrorNote, Modal, PageSkeleton, Tabs, useToast } from '../../components/ui';
 import { api, getToken, setToken } from '../../lib/api';
 import { RETURN_KEY } from '../../lib/support';
 import { ago, date, dateTime, rupees, shortDate } from '../../lib/format';
@@ -138,12 +138,46 @@ function Tracker({ id }) {
 
 // ------------------------------------------------------------------ trial, subscription and what the gym pays
 
+function DeleteGym({ gym, onClose }) {
+  const toast = useToast();
+  const navigate = useNavigate();
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function go(e) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await api.del(`/platform/gyms/${gym.id}`, { body: { confirm_code: code } });
+      toast(`${gym.name} deleted`);
+      navigate('/gyms');
+    } catch (err) {
+      toast(err.message, 'error');
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title={`Delete ${gym.name}`} narrow onClose={onClose}>
+      <form className="stack" onSubmit={go}>
+        <p>This permanently removes the gym with all its members, payments, invoices, packages and photos. It cannot be undone. Make sure you have a backup.</p>
+        <label className="field">Type the gym code <strong>{gym.code}</strong> to confirm
+          <input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" />
+        </label>
+        <div className="form-actions">
+          <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+          <button className="danger" disabled={busy || code.trim().toLowerCase() !== gym.code}>{busy ? 'Deleting…' : 'Delete for good'}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 function Subscription({ gym, reload }) {
   const toast = useToast();
   const pays = useApi(`/platform/gyms/${gym.id}/payments`);
   const [busy, setBusy] = useState(false);
   const [sub, setSub] = useState({ plan: 'standard', tier: 'pro', monthly_fee_inr: gym.monthly_fee_inr || '', paid_until: gym.paid_until || '' });
   const [days, setDays] = useState(7);
+  const [erase, setErase] = useState(false);
   const [pay, setPay] = useState({ amount_inr: gym.monthly_fee_inr || '', paid_on: todayIso(), period_from: '', period_to: '', method: 'upi', reference: '', note: '' });
 
   async function act(action, extra = {}, okText = 'Done') {
@@ -196,7 +230,10 @@ function Subscription({ gym, reload }) {
           </div>
         )}
         {gym.lifecycle === 'closed' || gym.lifecycle === 'suspended' ? (
-          <div className="row"><button disabled={busy} onClick={() => act('reactivate', {}, 'Gym reactivated')}>Reactivate</button></div>
+          <div className="row">
+            <button disabled={busy} onClick={() => act('reactivate', {}, 'Gym reactivated')}>Reactivate</button>
+            {gym.lifecycle === 'closed' && <button className="danger" disabled={busy} onClick={() => setErase(true)}>Delete gym and all its data</button>}
+          </div>
         ) : (
           <div className="row">
             {!trial && <button className="secondary" disabled={busy} onClick={() => act('start_trial', { days: 14 }, 'Trial started')}>Start a new trial</button>}
@@ -206,6 +243,7 @@ function Subscription({ gym, reload }) {
         )}
       </section>
 
+      {erase && <DeleteGym gym={gym} onClose={() => setErase(false)} />}
       {trial && (
         <section className="panel stack">
           <div><h3>Confirm the subscription</h3><p className="small muted" style={{ marginTop: 4 }}>Moves this gym from the Trial list to the paid list, and sets what it pays each month.</p></div>

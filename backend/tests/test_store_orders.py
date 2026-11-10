@@ -150,3 +150,63 @@ def test_erasing_a_member_removes_their_requests(client, gym, db):
     r = client.post(f"/members/{m['id']}/erase", headers=auth(gym.owner), json={"confirm": True})
     assert r.status_code == 200, r.text
     assert db.execute(text("select count(*) from store_orders where member_id = :u"), {"u": m["id"]}).scalar() == 0
+
+
+# ---------------------------------------------------------------- delete
+
+def test_owner_can_delete_unsold_things_but_not_sold_packages(client, gym):
+    plan = {"name": "Trial week", "kind": "membership", "duration_unit": "days", "duration_value": 7, "price_inr": 300}
+    r = client.post("/gym/plans", headers=auth(gym.owner), json=plan)
+    assert r.status_code == 201, r.text
+    spare = r.json()["id"]
+    assert client.delete(f"/gym/plans/{spare}", headers=auth(gym.trainer)).status_code == 403
+    assert client.delete(f"/gym/plans/{spare}", headers=auth(gym.owner)).status_code == 200
+    assert client.delete(f"/gym/plans/{spare}", headers=auth(gym.owner)).status_code == 404
+    # A package that has been bought stays, with a message that points at Hide.
+    m = gym.join()
+    monthly = gym.plans["Monthly"]["id"]
+    assert client.post("/billing/payments", headers=auth(gym.owner), json={"member_id": m["id"], "plan_id": monthly, "method": "cash"}).status_code in (200, 201)
+    sold = client.delete(f"/gym/plans/{monthly}", headers=auth(gym.owner))
+    assert sold.status_code == 409 and "Hide" in sold.json()["detail"]
+    assert monthly in {p["id"] for p in client.get("/gym/plans", headers=auth(gym.owner)).json()}
+
+
+def test_owner_can_delete_items_offers_and_challenges(client, gym):
+    shake = _item(client, gym)
+    assert client.delete(f"/shop/inventory/{shake}", headers=auth(gym.trainer)).status_code == 403
+    assert client.delete(f"/shop/inventory/{shake}", headers=auth(gym.owner)).status_code == 200
+    assert client.delete(f"/shop/inventory/{shake}", headers=auth(gym.owner)).status_code == 404
+    o = client.post("/gym/offers", headers=auth(gym.owner), json={"name": "Diwali", "kind": "percent_off", "value": 10}).json()["id"]
+    assert client.delete(f"/gym/offers/{o}", headers=auth(gym.owner)).status_code == 200
+    assert client.get("/gym/offers", headers=auth(gym.owner)).json() == []
+    ch = client.post("/gym/challenges", headers=auth(gym.owner), json={
+        "name": "Visit", "kind": "visits", "target": 1, "starts_on": "2026-11-01", "ends_on": "2026-11-30", "reward_text": "x"}).json()["id"]
+    assert client.delete(f"/gym/challenges/{ch}", headers=auth(gym.owner)).status_code == 200
+
+
+def test_reward_with_a_member_waiting_cannot_be_deleted(client, gym, db):
+    rid = client.get("/gym/rewards", headers=auth(gym.owner)).json()[0]["id"]
+    m = gym.join()
+    db.execute(text("insert into member_rewards (tenant_id, user_id, reward_id, cycle, earned_on, status) values (:t, :u, :r, 1, current_date, 'earned')"),
+               {"t": gym.id, "u": m["id"], "r": rid})
+    db.commit()
+    r = client.delete(f"/gym/rewards/{rid}", headers=auth(gym.owner))
+    assert r.status_code == 409
+    db.execute(text("delete from member_rewards where reward_id = :r"), {"r": rid})
+    db.commit()
+    assert client.delete(f"/gym/rewards/{rid}", headers=auth(gym.owner)).status_code == 200
+
+
+def test_platform_deletes_only_a_closed_gym_with_its_code(client, platform_token, db):
+    from .conftest import Gym
+    g = Gym(client, platform_token)
+    g.join()
+    url = f"/platform/gyms/{g.id}"
+    assert client.request("DELETE", url, headers=auth(g.owner), json={"confirm_code": g.code}).status_code in (401, 403)
+    assert client.request("DELETE", url, headers=auth(platform_token), json={"confirm_code": g.code}).status_code == 409  # not closed
+    assert client.post(f"{url}/lifecycle", headers=auth(platform_token), json={"action": "close"}).status_code == 200
+    assert client.request("DELETE", url, headers=auth(platform_token), json={"confirm_code": "wrong"}).status_code == 422
+    assert client.request("DELETE", url, headers=auth(platform_token), json={"confirm_code": g.code.upper()}).status_code == 200
+    assert db.execute(text("select count(*) from tenants where id = :i"), {"i": g.id}).scalar() == 0
+    assert db.execute(text("select count(*) from users where tenant_id = :i"), {"i": g.id}).scalar() == 0
+    assert client.get("/gym/plans", headers=auth(g.owner)).status_code in (401, 403)

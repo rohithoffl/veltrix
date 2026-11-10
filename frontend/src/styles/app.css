@@ -720,3 +720,18 @@ body.simple-ui .small, body.simple-ui .tiny { font-size: 16px; }
 .support-banner { position: sticky; top: 0; z-index: 30; border-radius: 0; align-items: center; justify-content: space-between; }
 .connection-banner { position: fixed; left: 12px; right: 12px; bottom: 84px; z-index: 60; justify-content: center; box-shadow: var(--shadow-md, 0 6px 20px rgba(0,0,0,.18)); }
 @media (min-width: 861px) { .connection-banner { left: 50%; right: auto; bottom: 20px; transform: translateX(-50%); } }
+
+
+/* ---------------------------------------------------------------- layout fixes */
+/* A segmented control inside a page column is as wide as its buttons, not the whole row. */
+.page > .segmented { align-self: flex-start; max-width: 100%; overflow-x: auto; }
+/* One row of fields with the action at the end; wraps cleanly on narrow screens. */
+.form-row { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
+.form-row > label.field { flex: 1 1 130px; }
+.form-row > button { flex: 0 0 auto; }
+@media (max-width: 560px) {
+  .form-row > label.field { flex-basis: 100%; }
+  .form-row > button { flex: 1 1 100%; }
+}
+
+.form-actions .delete-slot { margin-right: auto; }

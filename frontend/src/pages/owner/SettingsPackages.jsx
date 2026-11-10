@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Empty, Modal, Segmented, Skeleton, useToast } from '../../components/ui';
+import { DeleteButton, Empty, Modal, Segmented, Skeleton, useToast } from '../../components/ui';
 import { api } from '../../lib/api';
 import { date, rupees } from '../../lib/format';
 import { useApi } from '../../lib/useApi';
@@ -120,7 +120,7 @@ export function Plans() {
               )}
             </div>
             <label className="check"><input type="checkbox" checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} />On sale</label>
-            <div className="form-actions"><button type="button" className="ghost" onClick={() => setEdit(null)}>Cancel</button><button>Save package</button></div>
+            <div className="form-actions">{edit.id && <span className="delete-slot"><DeleteButton path={`/gym/plans/${edit.id}`} what="this package" onDone={() => { setEdit(null); plans.reload(); }} /></span>}<button type="button" className="ghost" onClick={() => setEdit(null)}>Cancel</button><button>Save package</button></div>
           </form>
         </Modal>
       )}
@@ -213,7 +213,7 @@ export function Offers() {
               </div>
             </div>
             <label className="check"><input type="checkbox" checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} />Active</label>
-            <div className="form-actions"><button type="button" className="ghost" onClick={() => setEdit(null)}>Cancel</button><button>Save offer</button></div>
+            <div className="form-actions">{edit.id && <span className="delete-slot"><DeleteButton path={`/gym/offers/${edit.id}`} what="this offer" onDone={() => { setEdit(null); offers.reload(); }} /></span>}<button type="button" className="ghost" onClick={() => setEdit(null)}>Cancel</button><button>Save offer</button></div>
           </form>
         </Modal>
       )}

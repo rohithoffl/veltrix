@@ -37,7 +37,7 @@ export function PayByUpi({ amount, note, title = 'Pay by UPI', then, onClose }) 
           {image && <img src={image} alt={`UPI scanner for ${p.gym_name}`} width={240} height={240} style={{ background: '#fff', padding: 8, borderRadius: 12, objectFit: 'contain' }} />}
           {p.upi_id && <span className="small muted">UPI ID: <strong>{p.upi_id}</strong></span>}
           {!link && amount > 0 && <span className="small">Enter {rupees(amount)} in your app.</span>}
-          {link && <a className="button secondary small" href={link}>Open my UPI app</a>}
+          {link && <a className="btn secondary small" href={link}>Open my UPI app</a>}
           <p className="small muted">{then || 'After you pay, show the confirmation to the front desk. They will confirm it and update your account.'}</p>
         </div>
       )}

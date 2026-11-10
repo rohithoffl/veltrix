@@ -116,3 +116,18 @@ def update_reward(reward_id: str, body: RewardIn, user: User = AdminUser, db=Dep
     audit(db, user.tenant_id, user.id, "reward.updated", reward_id, body.model_dump())
     db.commit()
     return {"ok": True}
+
+
+@router.delete("/gym/rewards/{reward_id}")
+def delete_reward(reward_id: str, user: User = AdminUser, db=Depends(get_db)):
+    rid = parse_uuid(reward_id)
+    row = db.execute(text("select name from rewards where id = :i and tenant_id = :t for update"), {"i": rid, "t": user.tenant_id}).first()
+    if row is None:
+        raise HTTPException(404, "Reward not found")
+    waiting = db.execute(text("select count(*) from member_rewards where reward_id = :i and status = 'earned'"), {"i": rid}).scalar()
+    if waiting:
+        raise HTTPException(409, f"{waiting} member{'s have' if waiting > 1 else ' has'} earned this reward and not received it yet. Hand it over first, or switch it off instead.")
+    db.execute(text("delete from rewards where id = :i and tenant_id = :t"), {"i": rid, "t": user.tenant_id})
+    audit(db, user.tenant_id, user.id, "reward.deleted", rid, {"name": row[0]})
+    db.commit()
+    return {"ok": True}

@@ -5,6 +5,7 @@ doing (payments, usage, errors), open a gym as its owner for support, and watch 
 Everything here needs a Veltrix platform account. Gym staff and members can never reach it.
 """
 import json
+import logging
 from datetime import date, datetime, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo
@@ -25,6 +26,7 @@ from ..themes import clean_theme
 from ..tiers import MODULE_CATALOG, clean_modules, resolve
 
 router = APIRouter(prefix="/platform", tags=["platform"])
+log = logging.getLogger("veltrix.platform")
 Platform = Depends(current_platform_admin)
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -285,6 +287,30 @@ def update_gym(gym_id: str, body: GymPatch, admin=Platform, db=Depends(get_db)):
 
 
 # ---------------------------------------------------------------- trial and subscription control
+
+class DeleteGymIn(BaseModel):
+    confirm_code: str = Field(..., max_length=60)
+
+
+@router.delete("/gyms/{gym_id}")
+def delete_gym(gym_id: str, body: DeleteGymIn, admin=Platform, db=Depends(get_db)):
+    """
+    Permanently removes a gym and everything in it: members, payments, invoices, plans, photos. Only a gym that is
+    already Closed can be deleted, and the gym code must be typed to confirm. Take a backup first; this cannot be undone.
+    """
+    gid = parse_uuid(gym_id)
+    g = db.execute(text("select code, name, lifecycle from tenants where id = :i for update"), {"i": gid}).mappings().first()
+    if g is None:
+        raise HTTPException(404, "Gym not found")
+    if g["lifecycle"] != "closed":
+        raise HTTPException(409, "Close the gym first. Only a closed gym can be deleted.")
+    if body.confirm_code.strip().lower() != g["code"]:
+        raise HTTPException(422, "The gym code does not match.")
+    db.execute(text("delete from tenants where id = :i"), {"i": gid})  # every table keyed by tenant cascades
+    db.commit()
+    log.warning("gym deleted by the Veltrix team: code=%s name=%s by=%s", g["code"], g["name"], admin.email)
+    return {"ok": True}
+
 
 @router.post("/gyms/{gym_id}/lifecycle")
 def change_lifecycle(gym_id: str, body: LifecycleIn, admin=Platform, db=Depends(get_db)):
