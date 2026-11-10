@@ -18,6 +18,7 @@ export const NAV = {
     { to: '/billing', label: 'Billing', icon: 'billing' },
     { to: '/coaching', label: 'Coaching', icon: 'coach', badge: 'coach', pro: 'coaching', showLocked: true },
     { to: '/floor', label: 'Floor', icon: 'floor' },
+    { to: '/facilities', label: 'Facilities', icon: 'snow', feature: 'facilities' },
     { to: '/requests', label: 'Requests', icon: 'messages', badge: 'orders', shop: true },
     { to: '/store', label: 'Store', icon: 'store', shop: true },
     { to: '/scorecard', label: 'Scorecard', icon: 'progress' },
@@ -28,6 +29,7 @@ export const NAV = {
     { to: '/members', label: 'Members', icon: 'members' },
     { to: '/coaching', label: 'Coaching', icon: 'coach', badge: 'coach', pro: 'coaching' },
     { to: '/floor', label: 'Floor', icon: 'floor' },
+    { to: '/facilities', label: 'Facilities', icon: 'snow', feature: 'facilities' },
     { to: '/requests', label: 'Requests', icon: 'messages', badge: 'orders', shop: true },
     { to: '/clients', label: 'My clients', icon: 'plan' },
     { to: '/scorecard', label: 'Scorecard', icon: 'progress' },
@@ -104,6 +106,7 @@ export function Shell() {
   const items = (NAV[role] || [])
     .filter((i) => !i.pro || features.includes(i.pro) || i.showLocked)
     .filter((i) => !i.shop || hasShop)
+    .filter((i) => !i.feature || features.includes(i.feature))
     .filter((i) => !simple || ['/home', '/plan', '/account'].includes(i.to));
   useEffect(() => {
     document.body.classList.toggle('simple-ui', simple);

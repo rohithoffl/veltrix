@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text
 
 from ..common import GeoIn, audit, parse_uuid, today_for
+from ..services.facilities import plan_facility_map
 from ..services.billing import get_plan, plan_rate, tenant_tax
 from ..services.offers import active_offers, bonus_text, offer_text, offers_for, period_end, plan_length, public_offer, quote, validate_offer_payload
 from ..config import settings
@@ -186,9 +187,11 @@ def plans_with_offers(db, tenant_id: str, today, include_inactive: bool = False)
     out = []
     tax = tenant_tax(db, tenant_id)
     pool = active_offers(db, tenant_id)  # read once, not once per plan and per offer
+    included = plan_facility_map(db, tenant_id)  # steam, sauna... per package (empty unless the gym uses facilities)
     for r in rows:
         p = _plan_out(r)
         p["effective_gst_rate"] = float(plan_rate(p, tax))
+        p["facilities"] = included.get(str(p["id"]), [])
         p["offers"] = []
         for o in offers_for(db, tenant_id, p, today, pool):
             q = quote(db, tenant_id, p, str(o["id"]), today, pool)

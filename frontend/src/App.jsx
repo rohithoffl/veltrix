@@ -16,6 +16,7 @@ const Members = lazy(() => import('./pages/owner/Members'));
 const MemberDetail = lazy(() => import('./pages/owner/MemberDetail'));
 const Billing = lazy(() => import('./pages/owner/Billing'));
 const Floor = lazy(() => import('./pages/owner/Floor'));
+const Facilities = lazy(() => import('./pages/owner/Facilities'));
 const Store = lazy(() => import('./pages/owner/Store'));
 const Requests = lazy(() => import('./pages/owner/Requests'));
 const Settings = lazy(() => import('./pages/owner/Settings'));
@@ -107,6 +108,7 @@ function Routed() {
         <Route path="/members" element={allow(['admin', 'trainer'], <Members />)} />
         <Route path="/members/:id" element={allow(['admin', 'trainer'], <MemberDetail />)} />
         <Route path="/billing" element={allow(['admin'], <Billing />)} />
+        <Route path="/facilities" element={allow(['admin', 'trainer'], <Facilities />)} />
         <Route path="/floor" element={allow(['admin', 'trainer'], <Floor />)} />
         <Route path="/store" element={allow(['admin'], <Store />)} />
         <Route path="/requests" element={allow(['admin', 'trainer'], <Requests />)} />

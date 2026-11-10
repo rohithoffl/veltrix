@@ -1,6 +1,6 @@
 # Backend Schema
 
-Companion to `Database.md`. This is the shape of the data as of migration 0017. The migration files are the source of truth; generate the live schema with `pg_dump --schema-only` when you need every column.
+Companion to `Database.md`. This is the shape of the data as of migration 0018. The migration files are the source of truth; generate the live schema with `pg_dump --schema-only` when you need every column.
 
 ## Entities and relationships
 
@@ -43,6 +43,8 @@ veltrix_business (one row), veltrix_invoice_counters (one row per financial year
 - One check-in per member per week; one attendance row per member per day.
 - PT sessions only on `kind = 'pt'` packages.
 - RLS enabled on every table.
+
+**facilities**: `name` (unique per gym, case-insensitive), `active`. **plan_facilities**: `plan_id` + `facility_id` (primary key), `allowance_count` (null = unlimited, 1 to 1000), `period` (package | month | week | day), `window_days` (null = no limit). **facility_visits**: `facility_id`, `member_id`, `subscription_id` (the package that granted it; set null if removed), `visited_at`, `visited_on` (the gym's local date), `recorded_by`, `undone`, `note`. A visit counts against the subscription that granted it. Facilities with visits cannot be deleted, only switched off. Erasing a member deletes their visits.
 
 **veltrix_invoices** (what Veltrix bills a gym): `number` (unique, `VX/26-27/0001`: prefix, financial year, serial), `kind` (trial | subscription | setup | other), `issued_on`, `due_on`, `period_from`, `period_to`, bill-to snapshot (`bill_to_name`, `bill_to_phone`, `bill_to_address`, `bill_to_gstin`), `lines` (jsonb: description, sac, qty, unit_price_inr, amount_paise), `taxable_paise`, `gst_rate`, `igst`, `tax_paise`, `total_paise`, `seller` (jsonb copy of Veltrix's details on the day), `status` (issued | paid | void), `paid_on`, `payment_id`, `void_reason`, `share_token_version`, `created_by`. Never edited or deleted, only cancelled.
 **veltrix_business**: one row (`id = 1`) with Veltrix's name, address, phone, email, GSTIN, default GST rate, number prefix, UPI ID, bank details and terms.

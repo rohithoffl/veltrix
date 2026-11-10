@@ -20,6 +20,10 @@ Owner or trainer adds the member with photo and profile, picks a package, record
 
 Membership first. PT and activities (Zumba, swimming, MMA, ...) are add-ons that need an active membership. Each has its own price, GST rate, length and, for PT, session count. Renewals are listed with reminders; the owner sees the activity mix on the dashboard.
 
+## Facilities (steam, sauna)
+
+Only for gyms where the Veltrix team switched the module on. The owner adds facilities under Settings, Facilities, then opens a package and ticks what it includes, for example Steam: 15 visits, counted in total, use within 15 days of the first visit. The desk opens Facilities, finds the member and taps Record visit. The app refuses with a plain reason when the package does not include it, it has ended, the visits are used or the window has passed. A trainer can undo their own entry for 15 minutes; the owner any time. Members see what is left under Account.
+
 ## Plans (every 30 days)
 
 Workout and diet are assigned for 30 days. A daily job refreshes them when the cycle ends; the trainer can review and edit. Members see "Today" in plain words.

@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DeleteButton, Empty, Modal, Segmented, Skeleton, useToast } from '../../components/ui';
 import { api } from '../../lib/api';
 import { date, rupees } from '../../lib/format';
 import { useApi } from '../../lib/useApi';
+import { useAuth } from '../../lib/auth';
 
 const blankPlan = {
   name: '', kind: 'membership', duration_unit: 'months', duration_value: 1, bonus_months: 0, bonus_days: 0,
@@ -10,10 +11,64 @@ const blankPlan = {
 };
 const KIND = { membership: 'Membership', pt: 'Personal training (add-on)', activity: 'Class or activity (add-on)' };
 
+const PERIODS = [
+  { value: 'package', label: 'In total' }, { value: 'month', label: 'Per month' },
+  { value: 'week', label: 'Per week' }, { value: 'day', label: 'Per day' },
+];
+
+/**
+ * Which facilities (steam, sauna...) a package includes and the allowance for each. `rows` is the editable state:
+ * { [facility_id]: { on, unlimited, count, period, window } }. Saved separately, after the package itself.
+ */
+function IncludedFacilities({ facilities, rows, setRows }) {
+  if (!facilities.length) return <p className="small muted">Add facilities such as Steam under Settings, Facilities, then include them here.</p>;
+  const set = (id, patch) => setRows({ ...rows, [id]: { ...rows[id], ...patch } });
+  return (
+    <div className="stack-sm">
+      {facilities.map((f) => {
+        const r = rows[f.id] || { on: false, unlimited: false, count: 15, period: 'package', window: '' };
+        return (
+          <div key={f.id} className="panel stack-sm" style={{ background: 'var(--bg-deep)' }}>
+            <label className="check"><input type="checkbox" checked={r.on} onChange={(e) => set(f.id, { ...r, on: e.target.checked })} /><strong>{f.name}</strong>{!f.active && <span className="badge">Off</span>}</label>
+            {r.on && (
+              <>
+                <label className="check"><input type="checkbox" checked={r.unlimited} onChange={(e) => set(f.id, { unlimited: e.target.checked, window: '' })} />Unlimited visits</label>
+                {!r.unlimited && (
+                  <div className="form-grid">
+                    <label className="field">Visits<input type="number" min="1" max="1000" value={r.count} onChange={(e) => set(f.id, { count: e.target.value })} required /></label>
+                    <label className="field">Counted
+                      <select value={r.period} onChange={(e) => set(f.id, { period: e.target.value })}>{PERIODS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
+                    </label>
+                    <label className="field">Use within (days) <span className="hint">Optional, from the first visit</span>
+                      <input type="number" min="1" max="3660" value={r.window} placeholder="No limit" onChange={(e) => set(f.id, { window: e.target.value })} /></label>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function Plans() {
   const plans = useApi('/gym/plans?include_inactive=true');
   const toast = useToast();
+  const { me } = useAuth();
+  const facilitiesOn = (me.features || []).includes('facilities');
+  const facilities = useApi(facilitiesOn ? '/gym/facilities' : null);
   const [edit, setEdit] = useState(null);
+  const [rows, setRows] = useState({});
+
+  // When a package is opened, turn what it includes into editable rows.
+  useEffect(() => {
+    const next = {};
+    for (const f of (edit?.facilities || [])) {
+      next[f.facility_id] = { on: true, unlimited: f.count === null, count: f.count ?? 15, period: f.period, window: f.window_days ?? '' };
+    }
+    setRows(next);
+  }, [edit === null, edit?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function save(e) {
     e.preventDefault();
@@ -26,8 +81,17 @@ export function Plans() {
       gst_rate: edit.gst_rate === '' || edit.gst_rate === null ? null : Number(edit.gst_rate),
     };
     try {
-      if (edit.id) await api.put(`/gym/plans/${edit.id}`, body);
-      else await api.post('/gym/plans', body);
+      let planId = edit.id;
+      if (planId) await api.put(`/gym/plans/${planId}`, body);
+      else planId = (await api.post('/gym/plans', body)).id;
+      if (facilitiesOn && facilities.data) {
+        const items = facilities.data.filter((f) => rows[f.id]?.on).map((f) => {
+          const r = rows[f.id];
+          return { facility_id: f.id, count: r.unlimited ? null : Number(r.count), period: r.unlimited ? 'package' : r.period, window_days: r.unlimited || r.window === '' ? null : Number(r.window) };
+        });
+        // Only touch the facility list when it changed, or the package has some, so a plain edit never wipes it.
+        if (items.length || (edit.facilities || []).length) await api.put(`/gym/facilities/plans/${planId}`, { items });
+      }
       toast('Package saved');
       setEdit(null);
       plans.reload();
@@ -56,7 +120,7 @@ export function Plans() {
                   <td>{p.name}<span className="tiny faint" style={{ display: 'block' }}>{p.kind === 'activity' ? p.activity : KIND[p.kind]}{p.sessions ? `, ${p.sessions} sessions` : ''}</span></td>
                   <td className="nowrap">{p.length}</td>
                   <td>{p.bonus ? <span className="badge good">+{p.bonus.replace(' free', '')}</span> : <span className="faint">—</span>}</td>
-                  <td className="muted small">{p.benefits.join(', ') || '—'}</td>
+                  <td className="muted small">{[...(p.facilities || []).map((f) => `${f.name} (${f.rule})`), ...p.benefits].join(', ') || '—'}</td>
                   <td className="right num">{rupees(p.price_inr)}</td>
                   <td className="muted small nowrap">{p.effective_gst_rate ? `${p.effective_gst_rate}%` : 'none'}</td>
                   <td>{p.active ? <span className="badge good">On sale</span> : <span className="badge">Hidden</span>}</td>
@@ -119,6 +183,12 @@ export function Plans() {
                 <button type="button" className="ghost small" style={{ alignSelf: 'flex-start' }} onClick={() => setEdit({ ...edit, benefits: [...edit.benefits, ''] })}>Add a benefit</button>
               )}
             </div>
+            {facilitiesOn && facilities.data && (
+              <div className="stack-sm">
+                <span className="small" style={{ color: 'var(--text-2)', fontWeight: 500 }}>Facilities included <span className="faint">(steam, sauna and so on, tracked at the desk)</span></span>
+                <IncludedFacilities facilities={facilities.data} rows={rows} setRows={setRows} />
+              </div>
+            )}
             <label className="check"><input type="checkbox" checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} />On sale</label>
             <div className="form-actions">{edit.id && <span className="delete-slot"><DeleteButton path={`/gym/plans/${edit.id}`} what="this package" onDone={() => { setEdit(null); plans.reload(); }} /></span>}<button type="button" className="ghost" onClick={() => setEdit(null)}>Cancel</button><button>Save package</button></div>
           </form>

@@ -10,7 +10,7 @@ from .config import settings
 from .db import engine, run_migrations
 from .observability import RequestContextMiddleware, install_error_handlers, setup_logging
 from .routers import (
-    attendance, auth, billing, branding, coach, coaching, dashboard, gym, members, notifications, pay, platform,
+    attendance, auth, billing, branding, coach, coaching, dashboard, facilities, gym, members, notifications, pay, platform,
     platform_invoices, play, rewards, shifts, shop,
 )
 from .tiers import require_feature
@@ -87,7 +87,7 @@ app.include_router(platform_invoices.public_router)
 
 # Modules the Veltrix team can switch off for a single gym. The tier and any per-gym switch are checked on the server,
 # so hiding a menu item in the app is never the only protection.
-for module, feature in ((shifts, "shifts"), (rewards, "rewards"), (play, "play")):
+for module, feature in ((shifts, "shifts"), (rewards, "rewards"), (play, "play"), (facilities, "facilities")):
     app.include_router(module.router, dependencies=[Depends(require_feature(feature))])
 
 

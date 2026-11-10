@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { MyFacilitiesCard } from '../../components/Facilities';
 import { Icon } from '../../components/Icon';
 import { ErrorNote, PageHead, PageSkeleton, useToast } from '../../components/ui';
 import { api, openPdf } from '../../lib/api';
@@ -15,6 +16,7 @@ export default function Account() {
     <>
       <PageHead title="Account" sub={`${me.full_name}${me.member_code ? `, member ${me.member_code}` : ''} at ${me.gym.name}`} />
       {me.role === 'member' && <Membership />}
+      {me.role === 'member' && (me.features || []).includes('facilities') && <MyFacilitiesCard />}
       {me.role === 'member' && <SimpleScreensPref />}
       {me.role === 'member' && <WhatsAppPref />}
       {me.role === 'member' && <LeaderboardPref />}

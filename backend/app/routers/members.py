@@ -363,7 +363,7 @@ class EraseIn(BaseModel):
 # Personal and health data that goes when a member asks to be erased. Payments, invoices and subscriptions stay,
 # because the gym must keep its financial records; they no longer lead to a name (see the erase endpoint below).
 ERASE_BY_USER = ("body_measurements", "checkins", "coaching_plans", "contest_preps", "member_photos", "member_profiles",
-                 "notifications", "personal_records", "coach_assignments:member_id", "messages:member_id", "pt_logs:client_id", "store_orders:member_id")
+                 "notifications", "personal_records", "coach_assignments:member_id", "messages:member_id", "pt_logs:client_id", "store_orders:member_id", "facility_visits:member_id")
 
 
 @router.post("/members/{member_id}/erase")

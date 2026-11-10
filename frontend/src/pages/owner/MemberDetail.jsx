@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Icon } from '../../components/Icon';
 import { MemberRewardsPanel } from '../../components/Achievements';
+import { MemberFacilitiesPanel } from '../../components/Facilities';
 import { MemberPhoto } from '../../components/MemberPhoto';
 import { RecordPaymentModal } from '../../components/PaymentForm';
 import { PhotoCapture } from '../../components/PhotoCapture';
@@ -158,6 +159,13 @@ export default function MemberDetail() {
           </div>
         )}
       </section>}
+
+      {(me.features || []).includes('facilities') && (
+        <section className="panel stack">
+          <h3>Steam, sauna and more</h3>
+          <MemberFacilitiesPanel memberId={id} />
+        </section>
+      )}
 
       <section className="panel flush">
         <div className="panel-pad"><h3>Plan history</h3></div>

@@ -50,6 +50,20 @@ Jobs (`/jobs/...`) need the `X-Job-Secret` header. `/health` and `/ready` are pu
 
 The API is not versioned yet. Changes are additive; breaking changes need a new path and a note in the release notes. The `VERSION` constant in `main.py` is shown by `/health`.
 
+## Facilities (steam, sauna...), module `facilities`
+Off until the Veltrix team switches the module on for the gym (403 otherwise).
+
+| Call | Notes |
+|---|---|
+| `GET /gym/facilities` | Staff. Facilities with visits today, total visits and packages using each |
+| `POST /gym/facilities`, `PUT /gym/facilities/{id}`, `DELETE /gym/facilities/{id}` | Owner. `{name, active}`. 409 for a duplicate name, or when deleting a facility that has visits |
+| `PUT /gym/facilities/plans/{plan_id}` | Owner. Replaces what a package includes: `{items: [{facility_id, count (null = unlimited), period: package/month/week/day, window_days (optional, needs a count)}]}`. `GET /gym/plans` shows each package's `facilities` |
+| `GET /gym/facilities/members/{member_id}` | Staff. What the member has left per facility, plus recent visits |
+| `POST /gym/facilities/visits` | Staff. `{member_id, facility_id, note}`. 409 with a plain reason when the package does not include it, the package ended, the visits are used, the window ended, or the same visit was recorded in the last 2 minutes |
+| `GET /gym/facilities/visits?on=&start=&end=&facility_id=&member_id=` | Staff. Defaults to today; ranges up to 92 days |
+| `POST /gym/facilities/visits/{id}/undo` | Owner any time; a trainer only their own entry within 15 minutes. The visit stays in the log, marked undone, and stops counting |
+| `GET /gym/facilities/me` | Member. Their own allowances and recent visits |
+
 ## Veltrix invoices to gyms (Veltrix team)
 
 | Call | What it does |

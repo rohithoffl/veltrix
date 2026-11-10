@@ -11,6 +11,7 @@ import { useApi } from '../../lib/useApi';
 import { Offers, Plans } from './SettingsPackages';
 import { Rewards } from './SettingsRewards';
 import { Challenges } from './SettingsChallenges';
+import { Facilities } from './SettingsFacilities';
 import { WhatsAppSettings } from './SettingsWhatsApp';
 
 function BrandingCard() {
@@ -99,6 +100,7 @@ function PayCard() {
 export default function Settings() {
   const { me } = useAuth();
   const promotions = (me.features || []).includes('promotions');
+  const facilities = (me.features || []).includes('facilities');
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') || 'gym';
   const setTab = (t) => setParams(t === 'gym' ? {} : { tab: t });
@@ -107,7 +109,7 @@ export default function Settings() {
     <>
       <PageHead title="Settings" sub="Your gym's details, packages, offers, rewards, WhatsApp, location and team." />
       <Tabs value={tab} onChange={setTab} tabs={[
-        { key: 'gym', label: 'Gym and GST' }, { key: 'plans', label: 'Packages' }, ...(promotions ? [{ key: 'offers', label: 'Offers' }] : []), { key: 'rewards', label: 'Rewards' }, { key: 'challenges', label: 'Challenges' },
+        { key: 'gym', label: 'Gym and GST' }, { key: 'plans', label: 'Packages' }, ...(facilities ? [{ key: 'facilities', label: 'Facilities' }] : []), ...(promotions ? [{ key: 'offers', label: 'Offers' }] : []), { key: 'rewards', label: 'Rewards' }, { key: 'challenges', label: 'Challenges' },
         { key: 'whatsapp', label: 'WhatsApp' }, { key: 'location', label: 'Location' }, { key: 'staff', label: 'Team' }, { key: 'join', label: 'Join link' },
       ]} />
       {s.error && <ErrorNote error={s.error} onRetry={s.reload} />}
@@ -115,6 +117,7 @@ export default function Settings() {
         <>
           {tab === 'gym' && <><BrandingCard /><PayCard /><GymForm s={s} /></>}
           {tab === 'plans' && <Plans />}
+          {tab === 'facilities' && facilities && <Facilities />}
           {tab === 'offers' && promotions && <Offers />}
           {tab === 'rewards' && <Rewards />}
           {tab === 'challenges' && <Challenges />}

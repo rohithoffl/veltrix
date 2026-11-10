@@ -13,7 +13,7 @@ Tell the gym owner (in person or by message) or write to [PRIVACY EMAIL]. We may
 | Removed permanently | Kept |
 |---|---|
 | Name (becomes "Former member"), mobile number (hash, encrypted copy, last four digits), email, sign-in PIN | Payments and invoices, because the gym must keep financial records |
-| Profile answers, body measurements, progress and profile photos, shop requests | Subscription dates (needed for the gym's accounts) |
+| Profile answers, body measurements, progress and profile photos, shop requests, facility visits | Subscription dates (needed for the gym's accounts) |
 | Workout and diet plans, check-ins, messages, notification log, personal records, trainer assignment | Attendance, workout logs, points and badges, now no longer linked to a name |
 | WhatsApp opt-in; leaderboard set to hidden | Audit log entry that the erasure happened (no personal data) |
 
