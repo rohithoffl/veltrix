@@ -38,6 +38,7 @@ const Gyms = lazy(() => import('./pages/platform/Gyms'));
 const GymDetail = lazy(() => import('./pages/platform/GymDetail'));
 const Overview = lazy(() => import('./pages/platform/Overview'));
 const Monitoring = lazy(() => import('./pages/platform/Monitoring'));
+const VxInvoices = lazy(() => import('./pages/platform/VxInvoices'));
 const PlatformSecurity = lazy(() => import('./pages/platform/Security'));
 
 const HOME = { admin: '/dashboard', trainer: '/dashboard', member: '/home', platform: '/overview' };
@@ -127,6 +128,7 @@ function Routed() {
         <Route path="/overview" element={allow(['platform'], <Overview />)} />
         <Route path="/gyms" element={allow(['platform'], <Gyms />)} />
         <Route path="/gyms/:id" element={allow(['platform'], <GymDetail />)} />
+        <Route path="/invoices" element={allow(['platform'], <VxInvoices />)} />
         <Route path="/monitoring" element={allow(['platform'], <Monitoring />)} />
         <Route path="/security" element={allow(['platform'], <PlatformSecurity />)} />
       </Route>

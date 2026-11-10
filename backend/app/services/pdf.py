@@ -131,15 +131,24 @@ def invoice_pdf(inv: dict, logo_png: bytes | None = None) -> bytes:
     story = []
     logo = _logo_flowable(logo_png)
     name_cell = [logo, Paragraph(f"<b>{_e(seller['name'])}</b>", H1)] if logo else Paragraph(f"<b>{_e(seller['name'])}</b>", H1)
+    # Gym invoices leave these keys out and look as before; Veltrix's own invoices set them (see veltrix_invoice_pdf).
+    title = inv.get("title") or ("TAX INVOICE" if is_tax else "RECEIPT")
+    if "place_of_supply" in inv:
+        place = f"<br/>Place of supply: {_e(inv['place_of_supply'])}" if inv["place_of_supply"] else ""
+    else:
+        place = f"<br/>Place of supply: {GST_STATES.get(seller['gstin'][:2], '')} ({seller['gstin'][:2]})" if seller.get("gstin") else ""
+    due = f"<br/>Due: {inv['due_on']:%d %b %Y}" if inv.get("due_on") else ""
     head = [
-        [name_cell, Paragraph("<b>TAX INVOICE</b>" if is_tax else "<b>RECEIPT</b>", ParagraphStyle("t", parent=RIGHT, fontSize=13, textColor=ACCENT))],
-        [Paragraph("<br/>".join(_e(x) for x in [seller.get("address", ""), seller.get("phone", ""), f"GSTIN: {seller['gstin']}" if seller.get("gstin") else ""] if x), SMALL),
-         Paragraph(f"No. <b>{_e(inv['number'])}</b><br/>Date: {inv['issued_on']:%d %b %Y}"
-                   + (f"<br/>Place of supply: {GST_STATES.get(seller['gstin'][:2], '')} ({seller['gstin'][:2]})" if seller.get("gstin") else ""), RIGHT)],
+        [name_cell, Paragraph(f"<b>{_e(title)}</b>", ParagraphStyle("t", parent=RIGHT, fontSize=13, textColor=ACCENT))],
+        [Paragraph("<br/>".join(_e(x) for x in [seller.get("address", ""), seller.get("phone", ""), seller.get("email", ""), f"GSTIN: {seller['gstin']}" if seller.get("gstin") else ""] if x), SMALL),
+         Paragraph(f"No. <b>{_e(inv['number'])}</b><br/>Date: {inv['issued_on']:%d %b %Y}{due}{place}", RIGHT)],
     ]
     t = Table(head, colWidths=[110 * mm, 64 * mm])
     t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP")]))
     story += [t, Spacer(1, 8 * mm), Paragraph("Billed to", SMALL), Paragraph(f"<b>{_e(inv['bill_to_name'])}</b>", BODY)]
+    extra = [x for x in inv.get("bill_to_lines", []) if x]
+    if extra:
+        story.append(Paragraph("<br/>".join(_e(x) for x in extra), SMALL))
     if inv.get("plan_name") and inv.get("period_from") and inv.get("period_to"):
         story += [Spacer(1, 3 * mm), Paragraph("Package and period", SMALL),
                   Paragraph(f"<b>{_e(inv['plan_name'])}</b>: {inv['period_from']:%d %b %Y} to {inv['period_to']:%d %b %Y}", BODY)]
@@ -151,7 +160,9 @@ def invoice_pdf(inv: dict, logo_png: bytes | None = None) -> bytes:
     story.append(_grid(rows, [96 * mm, 26 * mm, 14 * mm, 38 * mm], align_right_cols=(3,)))
 
     totals = [["Taxable value" if is_tax else "Subtotal", rupees(inv["taxable_paise"])]]
-    if is_tax:
+    if is_tax and inv.get("igst"):
+        totals.append([f"IGST @ {float(inv['gst_rate']):g}%", rupees(inv["tax_paise"])])
+    elif is_tax:
         half_rate = float(inv["gst_rate"]) / 2
         cgst = inv["tax_paise"] // 2
         sgst = inv["tax_paise"] - cgst
@@ -166,9 +177,15 @@ def invoice_pdf(inv: dict, logo_png: bytes | None = None) -> bytes:
         ("TOPPADDING", (0, 0), (-1, -1), 4),
     ]))
     story += [Spacer(1, 4 * mm), tt, Spacer(1, 4 * mm), Paragraph(f"Amount in words: {words_inr(inv['total_paise'])}", SMALL)]
-    if not is_tax:
+    if "no_tax_note" in inv:
+        if inv["no_tax_note"]:
+            story.append(Paragraph(_e(inv["no_tax_note"]), SMALL))
+    elif not is_tax:
         story.append(Paragraph("This business is not registered for GST, so no GST is charged.", SMALL))
-    story += [Spacer(1, 10 * mm), Paragraph("Thank you for training with us.", BODY),
+    for block in inv.get("extra_blocks", []):  # [(heading, text)] such as how to pay, notes and terms
+        if block[1]:
+            story += [Spacer(1, 4 * mm), Paragraph(_e(block[0]), SMALL), Paragraph(_e(block[1]).replace("\n", "<br/>"), BODY)]
+    story += [Spacer(1, 10 * mm), Paragraph(_e(inv.get("closing", "Thank you for training with us.")), BODY),
               Paragraph("This is a computer-generated document and needs no signature.", SMALL)]
     _doc(buf, inv["number"]).build(story, onFirstPage=_footer, onLaterPages=_footer)
     return buf.getvalue()

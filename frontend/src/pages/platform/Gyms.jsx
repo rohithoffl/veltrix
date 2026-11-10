@@ -22,8 +22,8 @@ export default function Gyms() {
     e.preventDefault();
     try {
       const { look, ...rest } = f;
-      await api.post('/platform/gyms', { ...rest, ...themeBody(look), pro_days: f.tier === 'pro' && f.pro_days ? Number(f.pro_days) : null });
-      setCreated(f);
+      const made = await api.post('/platform/gyms', { ...rest, ...themeBody(look), pro_days: f.tier === 'pro' && f.pro_days ? Number(f.pro_days) : null });
+      setCreated({ ...f, id: made.id });
       setAdding(false);
       setF(blank);
       gyms.reload();
@@ -122,7 +122,10 @@ Email: ${created.owner_email}
 Temporary password: ${created.owner_password}`}
             </pre>
             <p className="small muted">First steps for them: set the gym location, check plan prices, add trainers, then share the join link.</p>
-            <div className="form-actions"><button onClick={() => setCreated(null)}>Done</button></div>
+            <div className="form-actions">
+              <button className="secondary" onClick={() => setCreated(null)}>Done</button>
+              <button onClick={() => navigate(`/gyms/${created.id}?invoice=${created.platform_plan === 'trial' ? 'trial' : 'subscription'}`)}>Create invoice</button>
+            </div>
           </div>
         </Modal>
       )}

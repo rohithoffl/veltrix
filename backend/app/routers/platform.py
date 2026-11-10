@@ -295,7 +295,8 @@ class DeleteGymIn(BaseModel):
 @router.delete("/gyms/{gym_id}")
 def delete_gym(gym_id: str, body: DeleteGymIn, admin=Platform, db=Depends(get_db)):
     """
-    Permanently removes a gym and everything in it: members, payments, invoices, plans, photos. Only a gym that is
+    Permanently removes a gym and everything in it: members, payments, invoices, plans, photos. Invoices Veltrix issued to the gym
+    (veltrix_invoices) are kept as Veltrix's own tax records. Only a gym that is
     already Closed can be deleted, and the gym code must be typed to confirm. Take a backup first; this cannot be undone.
     """
     gid = parse_uuid(gym_id)
@@ -382,22 +383,27 @@ def gym_payments(gym_id: str, admin=Platform, db=Depends(get_db)):
     return [dict(r) for r in rows]
 
 
-@router.post("/gyms/{gym_id}/payments", status_code=201)
-def add_gym_payment(gym_id: str, body: VeltrixPaymentIn, admin=Platform, db=Depends(get_db)):
-    gid = parse_uuid(gym_id)
+def record_gym_payment(db, gid: str, body: VeltrixPaymentIn, by: str) -> str:
+    """Saves a payment from a gym and moves "paid until". The caller commits. Also used when an invoice is marked paid."""
     if db.execute(text("select 1 from tenants where id = :t"), {"t": gid}).first() is None:
         raise HTTPException(404, "Gym not found")
     pid = db.execute(text("""
         insert into platform_payments (tenant_id, amount_inr, paid_on, period_from, period_to, method, reference, note, recorded_by)
         values (:t, :a, :d, :pf, :pt, :m, :r, :n, :by) returning id
     """), {"t": gid, "a": body.amount_inr, "d": body.paid_on or today_ist(), "pf": body.period_from, "pt": body.period_to,
-           "m": body.method, "r": body.reference.strip(), "n": body.note.strip(), "by": admin.email}).scalar()
+           "m": body.method, "r": body.reference.strip(), "n": body.note.strip(), "by": by}).scalar()
     if body.extend_paid_until and body.period_to:
         db.execute(text("update tenants set paid_until = greatest(coalesce(paid_until, :d), :d) where id = :t"),
                    {"t": gid, "d": body.period_to})
-    audit(db, gid, None, "platform.payment_recorded", str(pid), {"by": admin.email, "amount_inr": body.amount_inr})
+    audit(db, gid, None, "platform.payment_recorded", str(pid), {"by": by, "amount_inr": body.amount_inr})
+    return str(pid)
+
+
+@router.post("/gyms/{gym_id}/payments", status_code=201)
+def add_gym_payment(gym_id: str, body: VeltrixPaymentIn, admin=Platform, db=Depends(get_db)):
+    pid = record_gym_payment(db, parse_uuid(gym_id), body, admin.email)
     db.commit()
-    return {"id": str(pid)}
+    return {"id": pid}
 
 
 # ---------------------------------------------------------------- modules per gym

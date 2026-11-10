@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { GymBrand } from '../../components/GymLogo';
 import { LogoUploader } from '../../components/LogoUploader';
@@ -9,6 +9,7 @@ import { api, getToken, setToken } from '../../lib/api';
 import { RETURN_KEY } from '../../lib/support';
 import { ago, date, dateTime, rupees, shortDate } from '../../lib/format';
 import { useApi } from '../../lib/useApi';
+import { GymInvoices } from './VxInvoices';
 
 const LIFECYCLE = { trial: ['On trial', 'orchid'], subscribed: ['Subscribed', 'good'], suspended: ['Suspended', 'bad'], closed: ['Closed', ''] };
 const HEALTH = { trial: 'Trial running', trial_ended: 'Trial has ended', paying: 'Paid up', overdue: 'Payment overdue', suspended: 'Suspended', closed: 'Closed' };
@@ -26,7 +27,9 @@ function Stat({ label, value, sub }) {
 
 export default function GymDetail() {
   const { id } = useParams();
-  const [tab, setTab] = useState('tracker');
+  const [params] = useSearchParams();
+  const startInvoice = params.get('invoice');  // set right after onboarding: opens the new-invoice form
+  const [tab, setTab] = useState(startInvoice ? 'invoices' : 'tracker');
   const g = useApi(`/platform/gyms/${id}`);
   if (!g.data) return g.error ? <ErrorNote error={g.error} onRetry={g.reload} /> : <PageSkeleton />;
   const gym = g.data;
@@ -45,10 +48,11 @@ export default function GymDetail() {
         </div>
       </div>
       <Tabs value={tab} onChange={setTab} tabs={[
-        { key: 'tracker', label: 'Tracker' }, { key: 'subscription', label: 'Trial and billing' }, { key: 'features', label: 'Features' },
+        { key: 'tracker', label: 'Tracker' }, { key: 'subscription', label: 'Trial and billing' }, { key: 'invoices', label: 'Invoices' }, { key: 'features', label: 'Features' },
         { key: 'details', label: 'Details and branding' }, { key: 'support', label: 'Support' }]} />
       {tab === 'tracker' && <Tracker id={id} />}
       {tab === 'subscription' && <Subscription gym={gym} reload={g.reload} />}
+      {tab === 'invoices' && <GymInvoices gym={gym} reload={g.reload} startKind={startInvoice && ['trial', 'subscription'].includes(startInvoice) ? startInvoice : null} />}
       {tab === 'features' && <Features gym={gym} reload={g.reload} />}
       {tab === 'details' && <Details gym={gym} reload={g.reload} />}
       {tab === 'support' && <Support gym={gym} />}
@@ -158,7 +162,7 @@ function DeleteGym({ gym, onClose }) {
   return (
     <Modal title={`Delete ${gym.name}`} narrow onClose={onClose}>
       <form className="stack" onSubmit={go}>
-        <p>This permanently removes the gym with all its members, payments, invoices, packages and photos. It cannot be undone. Make sure you have a backup.</p>
+        <p>This permanently removes the gym with all its members, payments, invoices, packages and photos. Invoices you issued to this gym stay in your Invoices list for your records. It cannot be undone. Make sure you have a backup.</p>
         <label className="field">Type the gym code <strong>{gym.code}</strong> to confirm
           <input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" />
         </label>

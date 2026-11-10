@@ -48,6 +48,8 @@ Overview (gyms paid, on trial, really using, revenue) → Gyms (tabs: Trial, Sub
 
 Onboard a gym → it appears under Trial with its end date → extend if needed → record the gym's payment → Confirm subscription (plan, monthly fee, paid until) → it moves to Subscribed. Suspend signs everyone out at once; Reactivate restores access.
 
+Invoicing a gym: after onboarding, "Create invoice" opens the gym's Invoices tab with the form ready (or open any gym, Invoices, New invoice). Pick Trial, Subscription, Setup or Other, check the lines and prices (before GST), add a setup fee line if needed, and create. Then Send on WhatsApp opens the chat with the gym's saved number and the invoice link filled in. Mark paid records the payment and moves "paid until"; Cancel keeps the number and switches the links off. Veltrix's own name, GSTIN, UPI ID and bank details are set under Invoices, Your details.
+
 ### Support session
 
 Gym → Support → give a reason → opens the gym as its owner for 30 minutes with a banner; "Back to Veltrix" returns to the console.

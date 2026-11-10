@@ -23,6 +23,9 @@ The member is signed out at once and cannot sign in again. Any invoice links alr
 
 ## Invoices still show a name
 
+When the Veltrix team deletes a closed gym, the invoices Veltrix itself issued to that gym are kept (with the gym's billing name, phone, address and GSTIN as printed), because they are Veltrix's own tax records.
+
+
 Invoices keep the billing name as issued, as tax and accounting records. [LAWYER: confirm retention period under Indian GST and Companies/Income-tax rules, commonly several years, and whether names must remain.]
 
 ## Leaving Veltrix (a gym closes its account)

@@ -44,6 +44,7 @@ export const NAV = {
   platform: [
     { to: '/overview', label: 'Overview', icon: 'dashboard' },
     { to: '/gyms', label: 'Gyms', icon: 'gyms' },
+    { to: '/invoices', label: 'Invoices', icon: 'billing' },
     { to: '/monitoring', label: 'Monitoring', icon: 'progress' },
     { to: '/security', label: 'Security', icon: 'settings' },
   ],

@@ -1,6 +1,6 @@
 # Backend Schema
 
-Companion to `Database.md`. This is the shape of the data as of migration 0016. The migration files are the source of truth; generate the live schema with `pg_dump --schema-only` when you need every column.
+Companion to `Database.md`. This is the shape of the data as of migration 0017. The migration files are the source of truth; generate the live schema with `pg_dump --schema-only` when you need every column.
 
 ## Entities and relationships
 
@@ -17,6 +17,9 @@ users (trainer) 1 ── * trainer_shifts, pt_logs (client = member)
 tenants 1 ── 0..1 gym_logos
 tenants 1 ── * platform_payments, usage_daily, security_events, impersonations
 platform_admins (Veltrix team) — separate from users
+tenants 0..1 ── * veltrix_invoices (gym link is "set null": Veltrix keeps an invoice after the gym is deleted)
+veltrix_invoices 0..1 ── 1 platform_payments (set when the invoice is marked paid)
+veltrix_business (one row), veltrix_invoice_counters (one row per financial year)
 ```
 
 ## Key columns worth knowing
@@ -40,3 +43,6 @@ platform_admins (Veltrix team) — separate from users
 - One check-in per member per week; one attendance row per member per day.
 - PT sessions only on `kind = 'pt'` packages.
 - RLS enabled on every table.
+
+**veltrix_invoices** (what Veltrix bills a gym): `number` (unique, `VX/26-27/0001`: prefix, financial year, serial), `kind` (trial | subscription | setup | other), `issued_on`, `due_on`, `period_from`, `period_to`, bill-to snapshot (`bill_to_name`, `bill_to_phone`, `bill_to_address`, `bill_to_gstin`), `lines` (jsonb: description, sac, qty, unit_price_inr, amount_paise), `taxable_paise`, `gst_rate`, `igst`, `tax_paise`, `total_paise`, `seller` (jsonb copy of Veltrix's details on the day), `status` (issued | paid | void), `paid_on`, `payment_id`, `void_reason`, `share_token_version`, `created_by`. Never edited or deleted, only cancelled.
+**veltrix_business**: one row (`id = 1`) with Veltrix's name, address, phone, email, GSTIN, default GST rate, number prefix, UPI ID, bank details and terms.

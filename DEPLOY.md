@@ -769,8 +769,8 @@ Existing gyms get the Veltrix colours until someone picks a scheme. Nothing else
 
 ## Updating to the version with the Veltrix console, GST per package and invoices
 
-This release adds database migrations `0009` to `0016` (activities and PT, gym logos, trial and subscription lifecycle,
-monitoring, simple screens, a row-level-security sweep, extra indexes, shop requests and the UPI scanner). They apply themselves when the backend starts.
+This release adds database migrations `0009` to `0017` (activities and PT, gym logos, trial and subscription lifecycle,
+monitoring, simple screens, a row-level-security sweep, extra indexes, shop requests and the UPI scanner, Veltrix invoices). They apply themselves when the backend starts.
 Check Render, Logs for `migrations applied now: [...]`.
 
 Before you deploy:

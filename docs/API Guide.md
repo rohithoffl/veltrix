@@ -32,6 +32,7 @@ Send `Authorization: Bearer <token>`. Tokens come from:
 | `coaching`, `coach` | plans, check-ins, messages, 30-day refresh | members, trainers |
 | `notifications` | WhatsApp messages and jobs | internal |
 | `platform` | gyms, lifecycle, payments, modules, tracker, overview, monitoring, impersonate | Veltrix team only |
+| `platform_invoices` | Veltrix's invoices to gyms, its business details, WhatsApp links | Veltrix team only (the PDF link needs no sign-in) |
 | `branding` | logo upload for a gym or by the Veltrix team | owner, Veltrix team |
 
 Jobs (`/jobs/...`) need the `X-Job-Secret` header. `/health` and `/ready` are public.
@@ -48,3 +49,19 @@ Jobs (`/jobs/...`) need the `X-Job-Secret` header. `/health` and `/ready` are pu
 ## Versioning
 
 The API is not versioned yet. Changes are additive; breaking changes need a new path and a note in the release notes. The `VERSION` constant in `main.py` is shown by `/health`.
+
+## Veltrix invoices to gyms (Veltrix team)
+
+| Call | What it does |
+|---|---|
+| `GET /platform/business`, `PUT /platform/business` | Veltrix's own details printed on invoices: name, address, phone, email, GSTIN, default GST rate, number prefix (up to 4 letters or digits), UPI ID, bank details, terms. Fields left out stay as they are |
+| `POST /platform/gyms/{id}/invoices` | Makes an invoice. Body: `kind` (trial, subscription, setup, other), `lines` (1 to 12 of `description`, `qty`, `unit_price_inr`, optional `sac`), optional `issued_on`, `due_on`, `period_from`, `period_to`, `gst_rate`, `igst`, `notes`, and `bill_to_name`, `bill_to_phone`, `bill_to_address`, `bill_to_gstin` (default to the gym's saved details). Prices are before GST. GST needs Veltrix's GSTIN saved (422 otherwise). Returns `id`, `number`, `total_paise`, `status` and `share` |
+| `GET /platform/invoices?status=`, `GET /platform/gyms/{id}/invoices` | Lists (issued, paid or void) |
+| `GET /platform/invoices/{id}`, `GET /platform/invoices/{id}.pdf` | One invoice, and its PDF |
+| `POST /platform/invoices/{id}/share` | `{url, message, whatsapp_url, expires_in_days}`: a signed link to the PDF (no sign-in, 90 days) and a `wa.me` link to the gym's saved number with the message filled in. 409 for a cancelled invoice |
+| `POST /platform/invoices/{id}/revoke-links` | Switches off every link already sent |
+| `POST /platform/invoices/{id}/mark-paid` | `{method, reference, paid_on, extend_paid_until}`: records the gym's payment exactly like `POST /platform/gyms/{id}/payments` (so "paid until" moves) and marks the invoice paid |
+| `POST /platform/invoices/{id}/void` | `{reason}`: cancels an unpaid invoice and its links. A paid one can't be cancelled (409) |
+| `GET /public/veltrix-invoices/{token}.pdf` | The PDF a gym opens from the WhatsApp link; 404 once cancelled, expired or revoked |
+
+An invoice for ₹0 (a free trial) is created already paid. Numbers run `VX/26-27/0001` and restart each financial year (April to March).

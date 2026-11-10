@@ -35,6 +35,7 @@ Veltrix is a gym management app sold to gyms as a service. Each gym gets its own
 | 10 | Per-gym invoices with logo and membership details; sent to the member by WhatsApp link and visible in the app | Done |
 | 11 | Veltrix team can edit every setting of a gym | Done |
 | 12 | Platform overview: gyms paid, on trial, actually using; grant trials and service | Done |
+| 13 | Veltrix invoices: make an invoice for a gym's trial, subscription and setup fee, with line items, optional GST, PDF and a WhatsApp send link; mark paid or cancel | Done |
 | 13 | Fast on cheap phones and slow networks | Done within free-tier limits |
 | 14 | Security and legal baseline (see Security.md and docs/legal) | Done; legal templates need a lawyer |
 

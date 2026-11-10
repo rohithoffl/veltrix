@@ -735,3 +735,12 @@ body.simple-ui .small, body.simple-ui .tiny { font-size: 16px; }
 }
 
 .form-actions .delete-slot { margin-right: auto; }
+
+/* Invoice line items: description, quantity, price, remove */
+.line-row { display: grid; grid-template-columns: minmax(0, 1fr) 72px 120px 38px; gap: 10px; align-items: end; }
+.line-row > button { margin-bottom: 4px; }
+@media (max-width: 640px) {
+  .line-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 38px; }
+  .line-row > label.field:first-child { grid-column: 1 / -1; }
+  .line-row + .line-row { padding-top: 12px; border-top: 1px solid var(--line-soft); }
+}
