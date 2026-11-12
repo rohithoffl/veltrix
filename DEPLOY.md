@@ -201,6 +201,8 @@ Good to know about the free key:
 
 ## Part 6. Frontend on Vercel (10 min)
 
+Using Cloudflare Pages instead? Skip to Part 6B.
+
 1. vercel.com → **Add New…** → **Project** → import the `veltrix` repo.
 2. **Root Directory**: click **Edit** → choose `frontend`. Framework shows **Vite**.
 3. Open **Environment Variables** → add `VITE_API_URL` = your `BACKEND_URL` (no `/` at the end).
@@ -209,6 +211,35 @@ Good to know about the free key:
 
    Tip: **Settings** → **Domains** lets you change it to something nicer like `veltrix-app.vercel.app`
    for free. If you do, use the new address as `APP_URL` below.
+
+---
+
+## Part 6B. Frontend on Cloudflare Pages instead of Vercel (15 min)
+
+Vercel's free plan is for non-commercial use. Once a paying gym uses the app, host the frontend on Cloudflare Pages
+(free, commercial use allowed). Nothing in the app changes. `frontend/public/_redirects` and `frontend/public/_headers`
+do what `frontend/vercel.json` does (open any page directly, and the security headers). Keep the three files in step:
+if you change one, change the others.
+
+1. Create a free account at cloudflare.com. Go to **Workers & Pages** → **Create** → **Pages** → **Connect to Git** and choose the `veltrix` repo.
+2. Build settings:
+   | Setting | Value |
+   |---|---|
+   | Framework preset | Vite |
+   | Root directory | `frontend` |
+   | Build command | `npm run build` |
+   | Build output directory | `dist` |
+3. Environment variables: `VITE_API_URL` = your `BACKEND_URL` (no `/` at the end). If the build complains about Node, add `NODE_VERSION` = `20`.
+4. **Save and Deploy**. Copy the address, for example `https://veltrix.pages.dev`. This is your new `APP_URL`.
+5. In Render, Environment, set `FRONTEND_ORIGINS` to the old and new addresses separated by a comma while you test.
+   Save; Render restarts the backend.
+6. Test on the new address: sign in as owner and as a member, refresh on an inner page such as `/members`, add the app to a
+   phone home screen and reopen it, and look for "Content Security Policy" errors in the browser console.
+7. Switch over: in Render set `PUBLIC_APP_URL` (if you use it) and `FRONTEND_ORIGINS` to the new address only. Tell members the new link.
+   Delete the Vercel project once nothing points to the old address.
+
+A custom domain (for example `app.yourgym.in`) is **Custom domains** inside the Pages project. If you add your own API domain,
+add it to `connect-src`, `img-src` and `manifest-src` in `_headers` (and in `vercel.json` if you still use Vercel).
 
 ---
 
@@ -777,7 +808,7 @@ Before you deploy:
 1. In Render, Environment: add `PUBLIC_API_URL` (your backend address). Keep `FRONTEND_ORIGINS` exactly equal to the Vercel address.
 2. In GitHub, Settings, Secrets, Actions: confirm `BACKEND_URL` and `JOBS_SECRET` exist. Run **Keep alive** once by hand and check it goes green.
 3. The web app now sends a strict Content-Security-Policy (`frontend/vercel.json`). It allows the backend only on `*.onrender.com`.
-   If you put the backend on your own domain, add that domain to `connect-src`, `img-src` and `manifest-src` in `vercel.json`.
+   If you put the backend on your own domain, add that domain to `connect-src`, `img-src` and `manifest-src` in `vercel.json` and `frontend/public/_headers` (used on Cloudflare Pages, see Part 6B).
 4. Several Python packages were upgraded to fix known vulnerabilities (see `backend/requirements.txt`). Render rebuilds them on deploy.
 5. Take a database export first (Supabase, Database, Backups, or `pg_dump`).
 

@@ -40,7 +40,7 @@ The Veltrix team can open a gym as its owner for 30 minutes. A reason is require
 
 - HTTPS only; the API sends HSTS in production.
 - API responses send `nosniff`, `X-Frame-Options: DENY`, a strict referrer policy, `Cache-Control: no-store`, and a `default-src 'none'` CSP.
-- The web app (`frontend/vercel.json`) sends a Content-Security-Policy with no inline scripts, HSTS, frame denial and a permissions policy. If you use your own API domain, add it to `connect-src`, `img-src` and `manifest-src`.
+- The web app (`frontend/vercel.json` on Vercel, `frontend/public/_headers` on Cloudflare Pages; keep them identical) sends a Content-Security-Policy with no inline scripts, HSTS, frame denial and a permissions policy. If you use your own API domain, add it to `connect-src`, `img-src` and `manifest-src`.
 - CORS allows only the origins in `FRONTEND_ORIGINS`.
 - API docs and the OpenAPI file are off when `APP_ENV=production`. Debug is never on.
 
@@ -53,7 +53,7 @@ The Veltrix team can open a gym as its owner for 30 minutes. A reason is require
 ## 7. Dependencies and secrets
 
 - Python and npm dependencies are pinned. At the last audit 50 known vulnerabilities were fixed by upgrading, and the git history was scanned for keys (none found). Re-run `pip-audit` and `npm audit` before every release.
-- Secrets live only in Render and Vercel environment variables. `.env` files are git-ignored. Rotate any key that has ever been pasted into a chat, email or document.
+- Secrets live only in Render and Vercel (or Cloudflare Pages) environment variables. `.env` files are git-ignored. Rotate any key that has ever been pasted into a chat, email or document.
 
 ## 8. Operator checklist
 

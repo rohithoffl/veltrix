@@ -3,7 +3,7 @@
 ## Overview
 
 ```
-Phone / tablet / laptop (PWA, React + Vite)         Vercel (static, CDN)
+Phone / tablet / laptop (PWA, React + Vite)         Vercel or Cloudflare Pages (static, CDN)
           |  HTTPS, Bearer token
           v
 FastAPI backend (Python)                            Render (free web service)
