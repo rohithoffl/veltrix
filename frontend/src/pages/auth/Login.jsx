@@ -74,7 +74,7 @@ export default function Login() {
   }
 
   return (
-    <AuthLayout gym={gym || null} top={<Link to="/platform/login" className="small faint">Veltrix team</Link>}>
+    <AuthLayout gym={gym || null} audience={mode} top={<Link to="/platform/login" className="small faint">Veltrix team</Link>}>
       {codeLocked && gym && <InstallPrompt gymName={gym.name} force={search.get('welcome') === '1'} />}
       <h1>Sign in</h1>
       <p className="gym-tag">

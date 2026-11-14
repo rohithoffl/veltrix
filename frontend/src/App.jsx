@@ -9,6 +9,7 @@ import { ProLock } from './components/ProLock';
 import { ConnectionBanner } from './components/ConnectionBanner';
 
 const Join = lazy(() => import('./pages/auth/Join'));
+const Enquire = lazy(() => import('./pages/auth/Enquire'));
 const PlatformLogin = lazy(() => import('./pages/auth/PlatformLogin'));
 const Onboarding = lazy(() => import('./pages/member/Onboarding'));
 const Dashboard = lazy(() => import('./pages/owner/Dashboard'));
@@ -17,6 +18,7 @@ const MemberDetail = lazy(() => import('./pages/owner/MemberDetail'));
 const Billing = lazy(() => import('./pages/owner/Billing'));
 const Floor = lazy(() => import('./pages/owner/Floor'));
 const Facilities = lazy(() => import('./pages/owner/Facilities'));
+const Leads = lazy(() => import('./pages/owner/Leads'));
 const Store = lazy(() => import('./pages/owner/Store'));
 const Requests = lazy(() => import('./pages/owner/Requests'));
 const Settings = lazy(() => import('./pages/owner/Settings'));
@@ -76,6 +78,7 @@ function Routed() {
         <Route path="/login" element={<Login />} />
         <Route path="/g/:code" element={<Login />} />
         <Route path="/join/:code" element={<Join />} />
+        <Route path="/enquire/:code" element={<Enquire />} />
         <Route path="/platform/login" element={<PlatformLogin />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
@@ -102,6 +105,7 @@ function Routed() {
   return (
     <Routes>
       <Route path="/welcome" element={role === 'member' ? <Onboarding /> : <Navigate to={home} replace />} />
+      <Route path="/enquire/:code" element={<Enquire />} />
       <Route path="/tv" element={allow(['admin', 'trainer'], <TV />)} />
       <Route element={<Shell />}>
         <Route path="/dashboard" element={allow(['admin', 'trainer'], <Dashboard />)} />
@@ -109,6 +113,7 @@ function Routed() {
         <Route path="/members/:id" element={allow(['admin', 'trainer'], <MemberDetail />)} />
         <Route path="/billing" element={allow(['admin'], <Billing />)} />
         <Route path="/facilities" element={allow(['admin', 'trainer'], <Facilities />)} />
+        <Route path="/leads" element={allow(['admin', 'trainer'], <Leads />)} />
         <Route path="/floor" element={allow(['admin', 'trainer'], <Floor />)} />
         <Route path="/store" element={allow(['admin'], <Store />)} />
         <Route path="/requests" element={allow(['admin', 'trainer'], <Requests />)} />

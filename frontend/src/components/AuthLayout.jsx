@@ -11,11 +11,17 @@ const LINES = [
   ['Every rupee accounted for.', 'Cash, UPI and online payments with GST invoices.'],
 ];
 
+/** The pitch under the banner when we know who is signing in (the sign-in page passes `audience`). */
+const PITCH = {
+  member: ['A plan in a minute. A coach one message away.', 'Training splits, Indian meals and weekly check-ins.'],
+  staff: ['Every rupee, renewal and check-in in one place.', 'Built for busy gym floors.'],
+};
+
 /**
  * Sign-in banner. When a gym is known it takes the place of "Veltrix" at the top, and Veltrix moves to the
  * bottom-right corner of the banner, so the gym's identity leads without the product disappearing.
  */
-export function AuthLayout({ children, top, gym }) {
+export function AuthLayout({ children, top, gym, audience }) {
   const [i, setI] = useState(0);
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
@@ -34,7 +40,12 @@ export function AuthLayout({ children, top, gym }) {
         </p>
         <PulseField />
         <div className="auth-lines" aria-live="off">
-          {LINES.map(([a, b], n) => (
+          {PITCH[audience] ? (
+            <p key={audience} className="auth-line auth-pitch">
+              {PITCH[audience][0]}
+              <span>{PITCH[audience][1]}</span>
+            </p>
+          ) : LINES.map(([a, b], n) => (
             <p key={a} className="auth-line" data-hidden={n !== i}>
               {a}
               <span>{b}</span>

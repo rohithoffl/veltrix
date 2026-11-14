@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
+import { Crosshair, LIFT } from '../../components/ChartBits';
 import { DrillModal } from '../../components/DrillModal';
 import { ErrorNote, PageHead, PageSkeleton } from '../../components/ui';
 import { useAuth, useFeature } from '../../lib/auth';
@@ -16,13 +17,21 @@ const monthName = (key) => `${MONTHS[key.slice(5, 7)]} ${key.slice(0, 4)}`;
 
 
 
-function Tip({ active, payload, label, rows, hint = 'Click for details' }) {
+function Tip({ active, payload, label, rows, lead, hint = 'Click for details' }) {
   if (!active || !payload?.length) return null;
   const p = payload[0].payload;
+  const list = rows(p);
+  const head = lead ? list.find(([k]) => k === lead) : null;
   return (
     <div className="chart-tip">
       <strong>{p.tipLabel || label}</strong>
-      {rows(p).map(([k, v, color]) => (
+      {head && (
+        <div className="chart-tip-lead">
+          <span className="dots">{head[1]}</span>
+          <span className="muted">{head[0]}</span>
+        </div>
+      )}
+      {list.filter((r) => r !== head).map(([k, v, color]) => (
         <div key={k} className="row-between" style={{ gap: 18 }}>
           <span className="muted">{color && <i style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 2, background: color, marginRight: 6 }} />}{k}</span>
           <span className="num">{v}</span>
@@ -103,13 +112,13 @@ export default function Dashboard() {
             <CartesianGrid vertical={false} stroke={C.grid} />
             <XAxis dataKey="label" {...axisProps} />
             <YAxis {...axisProps} tickFormatter={(v) => paiseCompact(v)} width={56} />
-            <Tooltip cursor={{ fill: chart.cursor }} content={<Tip rows={(p) => [
-              ['Memberships', paise(p.membership), C.orchid], ['Personal training', paise(p.pt), C.plum], ['Classes and activities', paise(p.activity), C.ember], ['Store', paise(p.store), C.gold], ['Total', paise(p.total)],
+            <Tooltip cursor={<Crosshair />} content={<Tip lead="Total" rows={(p) => [
+              ['Total', paise(p.total)], ['Memberships', paise(p.membership), C.orchid], ['Personal training', paise(p.pt), C.plum], ['Classes and activities', paise(p.activity), C.ember], ['Store', paise(p.store), C.gold],
             ]} />} />
-            <Bar dataKey="membership" stackId="r" fill={C.orchid} />
-            <Bar dataKey="pt" stackId="r" fill={C.plum} />
-            <Bar dataKey="activity" stackId="r" fill={C.ember} />
-            <Bar dataKey="store" stackId="r" fill={C.gold} radius={[6, 6, 0, 0]} />
+            <Bar dataKey="membership" stackId="r" fill={C.orchid} activeBar={LIFT} />
+            <Bar dataKey="pt" stackId="r" fill={C.plum} activeBar={LIFT} />
+            <Bar dataKey="activity" stackId="r" fill={C.ember} activeBar={LIFT} />
+            <Bar dataKey="store" stackId="r" fill={C.gold} radius={[6, 6, 0, 0]} activeBar={LIFT} />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -139,7 +148,11 @@ export default function Dashboard() {
       <div className="panel-head">
         <div>
           <h3>Check-ins</h3>
-          <p>Last 30 days. Darker bars are days that counted towards streaks. Click a day to see who came.</p>
+          <p>Last 30 days. Each bar is one day's visits. Click a day to see who came.</p>
+        </div>
+        <div className="legend">
+          <span><i style={{ background: C.orchid }} />Counted for streaks</span>
+          <span><i style={{ background: C.plum }} />Other visits</span>
         </div>
       </div>
       <div className={`chart-box${money ? '' : ' tall'}`}>
@@ -149,9 +162,9 @@ export default function Dashboard() {
             <CartesianGrid vertical={false} stroke={C.grid} />
             <XAxis dataKey="label" {...axisProps} interval={4} />
             <YAxis {...axisProps} allowDecimals={false} width={50} />
-            <Tooltip cursor={{ fill: chart.cursor }} content={<Tip rows={(p) => [['Visits', p.visits], ['Counted for streaks', p.qualified]]} />} />
-            <Bar dataKey="qualified" stackId="c" fill={C.orchid} />
-            <Bar dataKey={(r) => r.visits - r.qualified} name="other" stackId="c" fill={C.plum} radius={[4, 4, 0, 0]} />
+            <Tooltip cursor={<Crosshair />} content={<Tip lead="Visits" rows={(p) => [['Visits', p.visits], ['Counted for streaks', p.qualified, C.orchid], ['Other visits', p.visits - p.qualified, C.plum]]} />} />
+            <Bar dataKey="qualified" stackId="c" fill={C.orchid} activeBar={LIFT} />
+            <Bar dataKey={(r) => r.visits - r.qualified} name="other" stackId="c" fill={C.plum} radius={[4, 4, 0, 0]} activeBar={LIFT} />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -172,8 +185,8 @@ export default function Dashboard() {
             onClick={pick(data.peak_hours, (r) => openDrill({ kind: 'hour', key: r.key, title: `Arrivals around ${r.label}m`, subtitle: 'Last 30 days, newest first.' }))}>
             <XAxis dataKey="label" {...axisProps} interval={2} />
             <YAxis {...axisProps} allowDecimals={false} width={50} />
-            <Tooltip cursor={{ fill: chart.cursor }} content={<Tip rows={(p) => [['Arrivals', p.visits]]} />} />
-            <Bar dataKey="visits" radius={[4, 4, 0, 0]}>
+            <Tooltip cursor={<Crosshair />} content={<Tip lead="Arrivals" rows={(p) => [['Arrivals', p.visits]]} />} />
+            <Bar dataKey="visits" radius={[4, 4, 0, 0]} activeBar={LIFT}>
               {data.peak_hours.map((h) => {
                 const max = Math.max(...data.peak_hours.map((x) => x.visits));
                 return <Cell key={h.key} fill={h.visits === max && max > 0 ? C.ember : C.orchid} fillOpacity={0.35 + 0.65 * (max ? h.visits / max : 0)} />;
@@ -204,9 +217,9 @@ export default function Dashboard() {
             <CartesianGrid vertical={false} stroke={C.grid} />
             <XAxis dataKey="label" {...axisProps} />
             <YAxis {...axisProps} allowDecimals={false} width={50} />
-            <Tooltip cursor={{ fill: chart.cursor }} content={<Tip rows={(p) => [['Joined', p.joined, C.plum], ['Active', p.active, C.orchid]]} />} />
-            <Bar dataKey="joined" fill={C.plum} radius={[4, 4, 0, 0]} />
-            <Line dataKey="active" stroke={C.orchid} strokeWidth={2.5} dot={{ r: 3, fill: C.orchid }} activeDot={{ r: 5 }} />
+            <Tooltip cursor={<Crosshair />} content={<Tip lead="Active" rows={(p) => [['Active', p.active, C.orchid], ['Joined', p.joined, C.plum]]} />} />
+            <Bar dataKey="joined" fill={C.plum} radius={[4, 4, 0, 0]} activeBar={LIFT} />
+            <Line dataKey="active" stroke={C.orchid} strokeWidth={2.5} dot={{ r: 3, fill: C.orchid }} activeDot={{ r: 6, stroke: C.orchid, strokeOpacity: 0.28, strokeWidth: 8, fill: C.orchid }} />
           </ComposedChart>
         </ResponsiveContainer>
       </div>
@@ -292,18 +305,22 @@ export default function Dashboard() {
       </PageHead>
 
       <section className="kpi-strip" aria-label="Today at a glance">
-        <button className="kpi" onClick={() => openDrill({ kind: 'active', key: thisMonth, title: 'Active members', subtitle: 'Everyone with a membership covering today.' })}>
+        <button className="kpi" data-tone="healthy" title="Everyone whose membership covers today, including those ending in the next 7 days"
+          onClick={() => openDrill({ kind: 'active', key: thisMonth, title: 'Active members', subtitle: 'Everyone with a membership covering today.' })}>
           <span className="label">Active members</span>
           <span className="value">{k.active_members}</span>
-          <span className="sub">{k.new_this_month} joined this month</span>
+          <span className="sub">
+            {k.new_this_month} joined this month
+            {k.expiring_7d > 0 && <><br />Includes {k.expiring_7d} ending soon</>}
+          </span>
         </button>
-        <button className="kpi" onClick={() => openDrill({ kind: 'expiring', title: 'Memberships ending this week', subtitle: 'Ending in the next 7 days, soonest first.' })}>
+        <button className="kpi" data-tone={k.expiring_7d ? 'warn' : 'healthy'} onClick={() => openDrill({ kind: 'expiring', title: 'Memberships ending this week', subtitle: 'Ending in the next 7 days, soonest first.' })}>
           <span className="label">Ending this week</span>
           <span className={`value ${k.expiring_7d ? 'ember' : ''}`}>{k.expiring_7d}</span>
           <span className="sub">{k.lapsed_30d} lapsed in 30 days</span>
         </button>
         {money ? (
-          <button className="kpi" onClick={() => openDrill({ kind: 'revenue', key: thisMonth, title: `Payments in ${monthName(thisMonth)}`, subtitle: 'Every payment received this month.' })}>
+          <button className="kpi" data-tone={change !== null && change < 0 ? 'bad' : 'healthy'} onClick={() => openDrill({ kind: 'revenue', key: thisMonth, title: `Payments in ${monthName(thisMonth)}`, subtitle: 'Every payment received this month.' })}>
             <span className="label">Revenue this month</span>
             <span className="value">{paiseCompact(k.revenue_month_paise)}</span>
             <span className="sub">
@@ -313,13 +330,13 @@ export default function Dashboard() {
             </span>
           </button>
         ) : (
-          <button className="kpi" onClick={() => openDrill(streakDue)}>
+          <button className="kpi" data-tone={k.streaks_due_today ? 'warn' : 'healthy'} onClick={() => openDrill(streakDue)}>
             <span className="label">Streaks going</span>
             <span className="value">{k.streaks_alive}</span>
             <span className="sub">{k.streaks_due_today ? <span className="bad">{k.streaks_due_today} must train today</span> : 'No streak at risk today'}</span>
           </button>
         )}
-        <button className="kpi" onClick={() => openDrill({ kind: 'inside', title: 'Inside the gym now', subtitle: 'Checked in today and not yet left.' })}>
+        <button className="kpi" data-tone={k.inside_now ? 'live' : 'neutral'} onClick={() => openDrill({ kind: 'inside', title: 'Inside the gym now', subtitle: 'Checked in today and not yet left.' })}>
           <span className="label row" style={{ gap: 8 }}>{k.inside_now > 0 && <span className="pulse-dot" />}Inside now</span>
           <span className={`value ${k.inside_now ? 'ember' : ''}`}>{k.inside_now}</span>
           <span className="sub">{k.checkins_today} check-ins today, {plural(k.trainers_on_shift, 'trainer')} on shift</span>

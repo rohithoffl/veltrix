@@ -407,6 +407,7 @@ PUBLIC = {
     ("GET", "/health"), ("GET", "/ready"),
     ("GET", "/auth/gym/{code}"), ("GET", "/auth/gym/{code}/manifest.webmanifest"), ("GET", "/auth/gym/{code}/logo"),
     ("POST", "/auth/staff/login"), ("POST", "/auth/member/login"), ("POST", "/auth/join"), ("POST", "/auth/platform/login"),
+    ("GET", "/auth/gym/{code}/enquiry"), ("POST", "/auth/gym/{code}/enquiry"),  # the public enquiry form (leads module)
     ("POST", "/payments/webhook"), ("POST", "/jobs/daily"), ("POST", "/jobs/heartbeat"),
     ("GET", "/public/invoices/{token}.pdf"),
 }

@@ -7,7 +7,7 @@
 | Frontend | React 18.3, Vite 5, react-router 6, recharts 3, installable PWA |
 | Backend | Python, FastAPI, SQLAlchemy (text SQL), psycopg 3, Pillow, bcrypt 5, reportlab-style PDF service |
 | Database | PostgreSQL 16, Supabase transaction pooler |
-| Hosting | Vercel or Cloudflare Pages (web), Render free web service (API), GitHub Actions (heartbeat) |
+| Hosting | Vercel or Cloudflare (web), Render free web service (API), GitHub Actions (heartbeat) |
 | Payments | Razorpay (test mode until the advance payment) |
 | Messaging | `wa.me` links; WhatsApp Business API on hold |
 | AI | Google Gemini for plan wording (optional, rules engine works without it) |

@@ -24,6 +24,7 @@ Numbered SQL files in `backend/app/migrations/`, applied once each at start-up (
 | 0014 RLS sweep | RLS on every public table |
 | 0015 indexes | extra indexes |
 | 0018 facilities | `facilities` (steam, sauna... a gym offers), `plan_facilities` (what each package includes: visit count or unlimited, counted per package, month, week or day, optional "use within N days" window), `facility_visits` (one row per visit, `undone` flag instead of deleting) |
+| 0019 leads | `leads` (people who enquired: encrypted phone with a lookup hash, stage, next follow-up, source, link to the member they became), `lead_events` (their timeline) |
 | 0017 Veltrix invoices | `veltrix_invoices` (what Veltrix bills a gym), `veltrix_business` (Veltrix's own details, one row), `veltrix_invoice_counters` (serial per financial year) |
 | 0016 store requests, UPI | `store_orders` (member requests: requested, closed, cancelled), `inventory_items.section` (store, supplements, cafe, marketplace), `tenants.upi_id` and `upi_name`, `gym_pay_qr` (owner scanner image) |
 
@@ -38,6 +39,7 @@ Numbered SQL files in `backend/app/migrations/`, applied once each at start-up (
 - `member_profiles`, `body_measurements`, `member_photos`, `coaching_plans`, `checkins`, `messages`, `contest_preps`, `coach_assignments`, `pt_logs`: coaching.
 - `trainer_shifts`, `inventory_items`, `rewards`, `member_rewards`, `offers`, `notifications`.
 - Facilities (module `facilities`): `facilities`, `plan_facilities`, `facility_visits`.
+- Leads (module `leads`): `leads`, `lead_events`.
 - Platform: `platform_admins`, `platform_payments`, `veltrix_invoices`, `veltrix_business`, `veltrix_invoice_counters`, `gym_logos`, `usage_daily`, `uptime_checks`, `security_events`, `impersonations`, `audit_log`, `login_attempts`.
 
 ## Rules

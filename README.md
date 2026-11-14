@@ -13,7 +13,7 @@ veltrix/
 │   │   └── plan_engine/     rule-based training and meal plans (AI engine can plug in later)
 │   ├── scripts/             create_platform_admin, seed_demo
 │   └── tests/               pytest suite, runs against real Postgres
-├── frontend/    React 18 + Vite + Recharts               → Vercel or Cloudflare Pages
+├── frontend/    React 18 + Vite + Recharts               → Vercel or Cloudflare
 └── .github/workflows/       CI (tests + build) and the free-tier keep-alive ping
 ```
 

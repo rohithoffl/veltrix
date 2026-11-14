@@ -55,11 +55,11 @@ const blank = {
  * Onboards a client at the gym (owner or trainer): photo, details, body measurements, fitness profile and
  * the first membership. Ends with a welcome card to send on WhatsApp.
  */
-export function AddMemberModal({ onClose, onDone }) {
+export function AddMemberModal({ onClose, onDone, initial }) {
   const toast = useToast();
   const plans = useApi('/gym/plans');
   const q = useApi('/coaching/questions');
-  const [f, setF] = useState(blank);
+  const [f, setF] = useState({ ...blank, ...(initial || {}) });
   const [pay, setPay] = useState({ ...emptyPayment, starts_on: today() });
   const [photo, setPhoto] = useState(null);
   const [camera, setCamera] = useState(false);

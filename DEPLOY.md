@@ -201,7 +201,7 @@ Good to know about the free key:
 
 ## Part 6. Frontend on Vercel (10 min)
 
-Using Cloudflare Pages instead? Skip to Part 6B.
+Using Cloudflare instead? Skip to Part 6B.
 
 1. vercel.com → **Add New…** → **Project** → import the `veltrix` repo.
 2. **Root Directory**: click **Edit** → choose `frontend`. Framework shows **Vite**.
@@ -214,32 +214,41 @@ Using Cloudflare Pages instead? Skip to Part 6B.
 
 ---
 
-## Part 6B. Frontend on Cloudflare Pages instead of Vercel (15 min)
+## Part 6B. Frontend on Cloudflare instead of Vercel (15 min)
 
-Vercel's free plan is for non-commercial use. Once a paying gym uses the app, host the frontend on Cloudflare Pages
-(free, commercial use allowed). Nothing in the app changes. `frontend/public/_redirects` and `frontend/public/_headers`
-do what `frontend/vercel.json` does (open any page directly, and the security headers). Keep the three files in step:
-if you change one, change the others.
+Vercel's free plan is for non-commercial use. Once a paying gym uses the app, host the frontend on Cloudflare
+(free, commercial use allowed). Nothing in the app changes. Cloudflare's "Create application" flow deploys the site as a
+Worker that serves the built files. Two files in `frontend` do what `frontend/vercel.json` does:
 
-1. Create a free account at cloudflare.com. Go to **Workers & Pages** → **Create** → **Pages** → **Connect to Git** and choose the `veltrix` repo.
-2. Build settings:
+- `frontend/wrangler.jsonc` tells Cloudflare to serve the `dist` folder and to open any page directly (`not_found_handling: single-page-application`).
+- `frontend/public/_headers` carries the security headers and caching rules.
+
+Keep `_headers` and `vercel.json` in step: if you change one, change the other. There is no `_redirects` file; the
+`wrangler.jsonc` setting replaces it.
+
+1. Create a free account at cloudflare.com. Go to **Workers & Pages** → **Create application** → **Connect to Git** and choose the `veltrix` repo.
+2. Fill in the form:
    | Setting | Value |
    |---|---|
-   | Framework preset | Vite |
-   | Root directory | `frontend` |
-   | Build command | `npm run build` |
-   | Build output directory | `dist` |
-3. Environment variables: `VITE_API_URL` = your `BACKEND_URL` (no `/` at the end). If the build complains about Node, add `NODE_VERSION` = `20`.
-4. **Save and Deploy**. Copy the address, for example `https://veltrix.pages.dev`. This is your new `APP_URL`.
+   | Project name | `veltrix` (this becomes `veltrix.<your-account>.workers.dev`) |
+   | Path | `frontend` |
+   | Build command | `npm ci && npm run build` |
+   | Deploy command | `npx wrangler deploy` |
+   | Preview builds (non-production branches) | Off |
+   | Cloudflare Access on the workers.dev address | Off (otherwise members are asked to sign in to Cloudflare) |
+3. Variables: `VITE_API_URL` = your `BACKEND_URL` (no `/` at the end). If the build complains about Node, add `NODE_VERSION` = `20`.
+4. **Deploy**. Copy the address, for example `https://veltrix.your-account.workers.dev`. This is your new `APP_URL`.
 5. In Render, Environment, set `FRONTEND_ORIGINS` to the old and new addresses separated by a comma while you test.
    Save; Render restarts the backend.
 6. Test on the new address: sign in as owner and as a member, refresh on an inner page such as `/members`, add the app to a
    phone home screen and reopen it, and look for "Content Security Policy" errors in the browser console.
-7. Switch over: in Render set `PUBLIC_APP_URL` (if you use it) and `FRONTEND_ORIGINS` to the new address only. Tell members the new link.
+7. Switch over: in Render set `PUBLIC_APP_URL` and `FRONTEND_ORIGINS` to the new address only. Links the app generates
+   (the member join link, the enquiry link, invoice links) use `PUBLIC_APP_URL`, so QR codes printed before the switch keep
+   pointing at the old address. Reprint them after switching, or keep the old address working until then.
    Delete the Vercel project once nothing points to the old address.
 
-A custom domain (for example `app.yourgym.in`) is **Custom domains** inside the Pages project. If you add your own API domain,
-add it to `connect-src`, `img-src` and `manifest-src` in `_headers` (and in `vercel.json` if you still use Vercel).
+A custom domain (for example `app.yourgym.in`) is **Settings** → **Domains & Routes** inside the Worker. If you add your own
+API domain, add it to `connect-src`, `img-src` and `manifest-src` in `_headers` (and in `vercel.json` if you still use Vercel).
 
 ---
 

@@ -16,6 +16,7 @@
 | Data | Why | Who |
 |---|---|---|
 | Name, mobile number, email (staff), sign-in PIN or password (stored only as a hash) | Account and sign-in | All |
+| Name, mobile number and what you are looking for, when you fill in a gym's enquiry form | So the gym can contact you about joining. You tick a box agreeing to this | People who enquire |
 | Age, sex, height, weight, goal, experience, food preference, injuries or health notes you enter | To make your workout and diet plan | Members |
 | Body measurements, progress photo, profile photo | Coaching and recognising you at the desk | Members, if added |
 | Attendance, workouts, streaks, points | Running the gym and the app | Members |

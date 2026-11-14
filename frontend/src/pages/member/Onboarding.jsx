@@ -5,6 +5,7 @@ import { ErrorNote, PageSkeleton } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useApi } from '../../lib/useApi';
+import { TickScrubber } from '../../components/TickScrubber';
 
 function Stepper({ value, onChange, min, max, step = 1, label, unit }) {
   const n = Number(value);
@@ -93,9 +94,7 @@ export default function Onboarding() {
         <>
           <div className="stack-sm"><span className="small" style={{ fontWeight: 500, color: 'var(--text-2)' }}>Goal</span><Choice options={q.data.goals} value={form.goal} onChange={set('goal')} /></div>
           <div className="stack-sm"><span className="small" style={{ fontWeight: 500, color: 'var(--text-2)' }}>Training experience</span><Choice options={q.data.experience} value={form.experience} onChange={set('experience')} /></div>
-          <label className="field">Training days per week: {form.days_per_week}
-            <input type="range" min="2" max="6" value={form.days_per_week} onChange={(e) => set('days_per_week')(e.target.value)} />
-          </label>
+          <TickScrubber label="Training days per week" unit="days" min={2} max={6} value={form.days_per_week} onChange={(v) => set('days_per_week')(v)} />
         </>
       ),
     },

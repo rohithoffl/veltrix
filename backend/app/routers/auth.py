@@ -15,6 +15,7 @@ from ..security import (
     hash_secret, record_attempt, verify_secret,
 )
 from ..services import totp
+from ..services.leads import mark_joined
 from ..services.monitoring import security_event
 from ..services.people import create_person, validate_password, validate_pin
 from ..services.whatsapp import send_welcome_background
@@ -189,6 +190,7 @@ def join(body: JoinIn, request: Request, background: BackgroundTasks, db=Depends
         whatsapp_opt_in=body.whatsapp_opt_in,
     )
     db.execute(text("insert into login_attempts (key, ip, success) values (:k, :ip, true)"), {"k": f"join|{ip}", "ip": ip})
+    mark_joined(db, str(tenant["id"]), phone, person["id"])  # if this number was a lead, it is now Joined
     audit(db, tenant["id"], person["id"], "member.joined", person["member_code"])
     db.commit()
     user = db.execute(

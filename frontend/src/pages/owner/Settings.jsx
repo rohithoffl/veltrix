@@ -10,6 +10,7 @@ import { getPosition } from '../../lib/geo';
 import { useApi } from '../../lib/useApi';
 import { Offers, Plans } from './SettingsPackages';
 import { Rewards } from './SettingsRewards';
+import { TickScrubber } from '../../components/TickScrubber';
 import { Challenges } from './SettingsChallenges';
 import { Facilities } from './SettingsFacilities';
 import { WhatsAppSettings } from './SettingsWhatsApp';
@@ -248,7 +249,7 @@ function Location({ s }) {
         <label className="field">Latitude<input value={f.latitude} onChange={(e) => setF({ ...f, latitude: e.target.value })} required inputMode="decimal" /></label>
         <label className="field">Longitude<input value={f.longitude} onChange={(e) => setF({ ...f, longitude: e.target.value })} required inputMode="decimal" /></label>
       </div>
-      <label className="field">Radius: {f.radius_m} m<input type="range" min="20" max="300" step="5" value={f.radius_m} onChange={(e) => setF({ ...f, radius_m: e.target.value })} /></label>
+      <TickScrubber label="Check-in radius" unit="m" min={20} max={300} step={5} value={f.radius_m} onChange={(v) => setF({ ...f, radius_m: v })} />
       {f.latitude && f.longitude && (
         <a className="small" href={`https://www.google.com/maps?q=${f.latitude},${f.longitude}`} target="_blank" rel="noreferrer">Check this point on Google Maps</a>
       )}

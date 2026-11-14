@@ -60,6 +60,12 @@
   --glass: rgba(18, 16, 21, 0.72);
   --backdrop: rgba(5, 4, 7, 0.7);
   --input: rgba(0, 0, 0, 0.32);
+  /* hairline edges and the top-lit sheen on cards */
+  --edge: rgba(255, 255, 255, 0.08);
+  --edge-hi: rgba(255, 255, 255, 0.24);
+  --edge-lo: rgba(255, 255, 255, 0.03);
+  --sheen: rgba(255, 255, 255, 0.035);
+  --xhair-band: rgba(255, 255, 255, 0.045);
 }
 
 /* ---------------------------------------------------------------- light */
@@ -92,6 +98,22 @@
   --glass: rgba(255, 255, 255, 0.7);
   --backdrop: rgba(30, 24, 40, 0.35);
   --input: rgba(255, 255, 255, 0.9);
+  --edge: rgba(20, 16, 26, 0.1);
+  --edge-hi: rgba(255, 255, 255, 0.95);
+  --edge-lo: rgba(20, 16, 26, 0.04);
+  --sheen: rgba(255, 255, 255, 0.6);
+  --xhair-band: rgba(20, 16, 26, 0.05);
+}
+
+/* Tokens a client's colour scheme does NOT change (they carry meaning): state glows and the action-sheet paper.
+   Change them here to re-tune every KPI glow and every "stone" action sheet at once.
+   The gym's own colours (--a, --b, --c) come from its scheme and flow into everything else. */
+:root {
+  --glow-warn: #f29a5a;      /* amber / coral: something to act on soon */
+  --glow-bad: #b8655c;       /* muted terracotta: a negative change */
+  --glow-neutral: #6f7f99;   /* cool slate: nothing happening */
+  --stone: #f4f1ea;          /* action sheet paper */
+  --stone-ink: #141418;      /* action sheet ink */
 }
 
 :root {
@@ -184,12 +206,12 @@ button, .btn {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.08s;
+  transition: background 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.2s, transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
   text-decoration: none;
   white-space: nowrap;
 }
 button:hover:not(:disabled), .btn:hover { background: var(--orchid-strong); text-decoration: none; }
-button:active:not(:disabled) { transform: translateY(1px); }
+button:active:not(:disabled), .btn:active { transform: scale(0.98); transition-duration: 0.08s; }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 button.secondary, .btn.secondary { background: var(--surface-2); color: var(--text); border-color: var(--line); }
 button.secondary:hover:not(:disabled), .btn.secondary:hover { background: var(--surface-3); }
@@ -239,8 +261,8 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 .chip:hover:not(:disabled) { background: var(--surface-2); }
 .chip[aria-pressed='true'] { background: var(--orchid-wash); border-color: var(--orchid); color: var(--text); }
 
-.segmented { display: inline-flex; background: var(--bg-deep); border: 1px solid var(--line); border-radius: var(--pill); padding: 4px; gap: 2px; }
-.segmented button { background: transparent; color: var(--muted); min-height: 36px; padding: 6px 16px; }
+.segmented { position: relative; display: inline-flex; background: var(--bg-deep); border: 1px solid var(--line); border-radius: var(--pill); padding: 4px; gap: 2px; }
+.segmented button { position: relative; z-index: 1; background: transparent; color: var(--muted); min-height: 36px; padding: 6px 16px; }
 .segmented button[aria-pressed='true'] { background: var(--surface-3); color: var(--text); }
 .segmented button:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
 
@@ -273,7 +295,8 @@ th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12.5px;
 td { padding: 12px 14px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
 tr:last-child td { border-bottom: 0; }
 tbody tr.clickable { cursor: pointer; }
-tbody tr.clickable:hover td { background: color-mix(in srgb, var(--a) 6%, transparent); }
+tbody tr.clickable td { transition: background 0.18s; }
+tbody tr.clickable:hover td { background: color-mix(in srgb, var(--a) 7%, transparent); }
 td.right, th.right { text-align: right; }
 .person { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .avatar { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 12.5px; font-weight: 700; color: #1a1420; flex: none; }
@@ -380,8 +403,10 @@ td.right, th.right { text-align: right; }
 .chart-box.short { height: 210px; }
 .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
-.chart-tip { background: var(--surface-solid); border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; font-size: 13px; box-shadow: var(--shadow); }
-.chart-tip strong { display: block; margin-bottom: 4px; }
+.chart-tip { background: var(--surface-solid); border: 1px solid var(--edge); border-radius: 14px; padding: 11px 14px 10px; min-width: 150px; font-size: 13px; box-shadow: inset 0 1px 0 var(--edge-hi), var(--shadow); }
+.chart-tip strong { display: block; margin-bottom: 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.chart-tip-lead { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.chart-tip-lead .dots { font-size: 26px; color: var(--text); }
 .chart-tip .hint { color: var(--orchid-text); font-size: 12px; margin-top: 6px; }
 .recharts-wrapper, .recharts-surface { outline: none !important; }
 .recharts-bar-rectangle, .recharts-dot { cursor: pointer; }
@@ -403,11 +428,11 @@ td.right, th.right { text-align: right; }
 .list-row .grow > span { font-size: 13px; color: var(--muted); }
 
 /* ------------------------------------------------------------- tabs */
-.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line-soft); overflow-x: auto; scrollbar-width: none; }
+.tabs { position: relative; display: flex; gap: 2px; padding: 0 0 8px; border-bottom: 1px solid var(--line-soft); overflow-x: auto; scrollbar-width: none; }
 .tabs::-webkit-scrollbar { display: none; }
-.tabs button { background: transparent; color: var(--muted); border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 10px 14px; min-height: 44px; font-weight: 500; }
+.tabs button { position: relative; z-index: 1; background: transparent; color: var(--muted); border: 0; border-radius: var(--pill); padding: 8px 16px; min-height: 40px; font-weight: 500; }
 .tabs button:hover:not(:disabled) { background: transparent !important; color: var(--text) !important; }
-.tabs button[aria-selected='true'] { color: var(--text) !important; border-bottom-color: var(--a); }
+.tabs button[aria-selected='true'] { color: var(--text) !important; }
 
 /* ------------------------------------------------------------- messages */
 .thread { display: flex; flex-direction: column; gap: 10px; padding: 6px 0; }
@@ -504,7 +529,7 @@ button:not(.secondary):not(.ghost):not(.quiet):not(.danger):not(.chip):not(.kpi)
   background: var(--orchid-strong);
 }
 .segmented button, .tabs button, .dock button { box-shadow: none !important; background: transparent !important; color: var(--muted) !important; }
-.segmented button[aria-pressed='true'] { background: var(--surface-3) !important; color: var(--text) !important; }
+.segmented button[aria-pressed='true'] { background: transparent !important; color: var(--text) !important; }
 .segmented button:hover:not(:disabled):not([aria-pressed='true']) { background: var(--surface-2) !important; color: var(--text) !important; }
 .tabs button { background: transparent !important; }
 
@@ -684,7 +709,15 @@ button:not(.secondary):not(.ghost):not(.quiet):not(.danger):not(.chip):not(.kpi)
 .veltrix-credit.mobile { display: none; justify-content: center; padding: 6px 0 110px; }
 @media (max-width: 860px) { .veltrix-credit.mobile { display: flex; } }
 @media (max-width: 980px) { .auth-powered { right: 20px; bottom: 14px; } .auth-brand { padding-bottom: 44px; } }
-@media (max-width: 860px) { .page { padding-bottom: 20px; } .veltrix-credit.mobile { padding: 4px 0 104px; } }
+/* Phones: the floating dock sits over the bottom of the screen, so the scroll area keeps its own clearance
+   (dock height + the device's safe area + a little air). The credit line no longer has to do this job. */
+:root { --dock-h: 76px; }
+body.simple-ui { --dock-h: 92px; }
+@media (max-width: 860px) {
+  .page { padding-bottom: 20px; }
+  .main { padding-bottom: calc(var(--dock-h) + max(12px, env(safe-area-inset-bottom)) + 18px); }
+  .veltrix-credit.mobile { padding: 4px 0 4px; }
+}
 
 /* ------------------------------------------------------------- simple screens (members who prefer, or are 40+) */
 body.simple-ui { font-size: 19px; line-height: 1.55; }
@@ -743,4 +776,174 @@ body.simple-ui .small, body.simple-ui .tiny { font-size: 16px; }
   .line-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 38px; }
   .line-row > label.field:first-child { grid-column: 1 / -1; }
   .line-row + .line-row { padding-top: 12px; border-top: 1px solid var(--line-soft); }
+}
+
+
+/* ================================================================ Hardware polish
+   Top-lit hairline edges, status-tied glows, sliding pills, tactile press, chart hover, the stone action
+   sheet and the tick scrubber. Everything draws from the tokens at the top of this file and the gym's
+   colour scheme (--a, --b, --c), so a client's colours flow through. Visual only. */
+
+/* ---- cards: a crisp top-lit hairline instead of a heavy shadow */
+.panel { border-color: var(--edge); background-image: linear-gradient(180deg, var(--sheen), transparent 110px); box-shadow: inset 0 1px 0 var(--edge-hi); }
+.panel.flush { background-image: none; }
+.tile::after, .kpi::after, .panel.raised::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(180deg, var(--edge-hi), var(--edge-lo) 45%, transparent);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+}
+
+/* ---- KPI glows follow the state of the number, not the position of the card */
+.kpi { transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.2s; }
+.kpi[data-tone] { --gx: 80%; --gy: 22%; --hx: 18%; --hy: 80%; }
+.kpi[data-tone='healthy'] { --glow: var(--a); --glow2: var(--c); }
+.kpi[data-tone='warn'] { --glow: var(--glow-warn); --glow2: color-mix(in oklab, var(--glow-warn) 55%, var(--b)); }
+.kpi[data-tone='bad'] { --glow: var(--glow-bad); --glow2: color-mix(in oklab, var(--glow-bad) 60%, #000); }
+.kpi[data-tone='neutral'] { --glow: var(--glow-neutral); --glow2: color-mix(in oklab, var(--glow-neutral) 55%, var(--c)); }
+.kpi[data-tone='live'] { --glow: var(--b); --glow2: color-mix(in oklab, var(--b) 50%, var(--a)); }
+.kpi:hover::after { background: linear-gradient(180deg, color-mix(in srgb, var(--glow) 70%, #fff), var(--edge-lo) 55%, transparent); }
+.kpi .sub { line-height: 1.4; }
+
+/* alerts carry a faint corner glow in their own tone */
+.alert { position: relative; overflow: hidden; isolation: isolate; box-shadow: inset 0 1px 0 var(--edge-hi); }
+.alert::before { content: ''; position: absolute; top: -60%; right: -8%; width: 55%; height: 220%; z-index: -1; pointer-events: none;
+  background: radial-gradient(closest-side, var(--alert-glow, transparent), transparent); opacity: 0.32; }
+.alert.error { --alert-glow: var(--glow-bad); }
+.alert.warn { --alert-glow: var(--glow-warn); }
+.alert.ok { --alert-glow: var(--good); }
+.alert.info { --alert-glow: var(--a); }
+
+/* ---- sliding pill behind the active tab / segment */
+.slider {
+  position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; border-radius: var(--pill);
+  background: var(--surface-3); box-shadow: inset 0 1px 0 var(--edge-hi), 0 6px 16px -8px rgba(0, 0, 0, 0.55);
+}
+.slider.settled { transition: transform 0.42s cubic-bezier(0.34, 1.35, 0.5, 1), width 0.42s cubic-bezier(0.34, 1.35, 0.5, 1), height 0.3s; }
+.tabs .slider { background: var(--orchid-wash); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a) 30%, transparent); }
+
+/* ---- tactile press on rows and nav */
+.nav a { transition: background 0.15s, color 0.15s, transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.nav a:active, .dock a:active, .dock button:active { transform: scale(0.97); }
+.chip { transition: background 0.15s, border-color 0.15s, box-shadow 0.2s, transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+
+/* ---- member rows: an accent edge on hover, and a trailing action area */
+tbody tr.clickable:hover td:first-child { box-shadow: inset 2px 0 0 var(--a); }
+tbody tr.clickable:active td { background: color-mix(in srgb, var(--a) 11%, transparent); }
+td.row-end { width: 1%; white-space: nowrap; text-align: right; padding-left: 6px; }
+.row-actions { display: inline-flex; align-items: center; gap: 8px; }
+.row-chevron { color: var(--faint); flex: none; transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.15s; }
+tr.clickable:hover .row-chevron { color: var(--orchid-text); transform: translateX(3px); }
+/* Renew sits quietly until the row is hovered, then takes the gym's primary colour */
+tbody tr.clickable:hover button.renew { background: linear-gradient(180deg, color-mix(in oklab, var(--a) 92%, #fff), var(--a)); color: var(--a-ink); border-color: transparent; box-shadow: 0 8px 20px -12px var(--a); }
+
+/* ---- chart hover: crosshair, lifted bar */
+.xhair-band { fill: var(--xhair-band); }
+.xhair-line { stroke: color-mix(in srgb, var(--a) 65%, transparent); stroke-width: 1; stroke-dasharray: 3 4; }
+.bar-lift { filter: brightness(1.12) drop-shadow(0 6px 10px rgba(0, 0, 0, 0.4)); }
+.recharts-bar-rectangle { transition: opacity 0.15s; }
+.recharts-tooltip-wrapper { z-index: 5; }
+
+/* ---- tick scrubber */
+.scrub { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px 10px; border-radius: var(--r-md); background: var(--bg-deep); border: 1px solid var(--line-soft); }
+.scrub-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.scrub-label { font-size: 13px; color: var(--text-2); font-weight: 500; }
+.scrub-read { display: inline-flex; align-items: baseline; gap: 6px; color: var(--muted); font-size: 13px; }
+.scrub-read .dots { font-size: 34px; color: var(--text); }
+.scrub[data-set='false'] .scrub-read .dots { color: var(--faint); }
+.scrub-track {
+  display: flex; align-items: flex-end; justify-content: space-between; height: 48px; padding: 0 2px; cursor: grab;
+  touch-action: pan-y; user-select: none; -webkit-user-select: none; border-radius: 10px; outline: none;
+}
+.scrub-track:active { cursor: grabbing; }
+.scrub-track:focus-visible { box-shadow: 0 0 0 2px var(--a); }
+.scrub-track i {
+  flex: 0 0 2px; width: 2px; border-radius: 2px; transform-origin: bottom;
+  height: calc(10px + 26px * var(--near, 0));
+  background: color-mix(in srgb, var(--text) 24%, transparent);
+  opacity: calc(0.6 + 0.4 * var(--near, 0));
+  transition: background 0.15s, box-shadow 0.25s;
+}
+.scrub-track i.major { height: calc(17px + 22px * var(--near, 0)); }
+.scrub-track i.lit { background: var(--a); }
+.scrub-track i.at { background: color-mix(in oklab, var(--a) 70%, #fff); box-shadow: 0 0 12px 1px var(--a); transform: scaleX(1.7); }
+.scrub-scale { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--faint); }
+.scrub-native { position: absolute; left: 50%; bottom: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+
+/* ---- sign-in pitch */
+.auth-pitch { animation: pitch 0.5s var(--ease); }
+@keyframes pitch { from { opacity: 0; transform: translateY(6px); } }
+
+/* ================================================================ Stone action sheet
+   High-contrast warm paper for quick, high-frequency actions (Record payment). A side drawer on desktop and a
+   bottom sheet on phones. Re-scoping the tokens restyles every field, chip and alert inside it; the gym's
+   primary colour stays as the accent (focus ring, selected state, info alerts). */
+.modal.stone {
+  color-scheme: light;
+  --text: var(--stone-ink);
+  --text-2: color-mix(in srgb, var(--stone-ink) 80%, var(--stone));
+  --muted: color-mix(in srgb, var(--stone-ink) 60%, var(--stone));
+  --faint: color-mix(in srgb, var(--stone-ink) 46%, var(--stone));
+  --line: rgba(20, 20, 24, 0.16);
+  --line-soft: rgba(20, 20, 24, 0.09);
+  --edge: rgba(20, 20, 24, 0.1);
+  --edge-hi: #fff;
+  --sheen: rgba(255, 255, 255, 0.55);
+  --surface: #ebe7dd;
+  --surface-solid: var(--stone);
+  --surface-2: #ebe7dd;
+  --surface-3: #ddd8cb;
+  --bg-deep: #e6e1d6;
+  --input: #fffdf8;
+  --orchid-text: color-mix(in oklab, var(--a) 38%, var(--stone-ink));
+  --orchid-wash: color-mix(in srgb, var(--a) 22%, transparent);
+  --good: #1f9d63; --warn: #b7791f; --bad: #d64545;
+  --good-text: #146c43; --warn-text: #7a5112; --bad-text: #9b2c2c;
+  --good-wash: color-mix(in srgb, #1f9d63 14%, transparent);
+  --warn-wash: color-mix(in srgb, #b7791f 15%, transparent);
+  --bad-wash: color-mix(in srgb, #d64545 14%, transparent);
+  background: var(--stone); color: var(--text);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  box-shadow: 0 -30px 90px -24px rgba(0, 0, 0, 0.8), inset 0 1px 0 #fff;
+}
+.modal:focus-visible { outline: none; }
+.modal.stone .modal-head { border-bottom-color: var(--line-soft); }
+.modal.stone .modal-head h2 { font-size: 24px; letter-spacing: -0.03em; }
+.modal.stone .slider { background: var(--stone-ink); box-shadow: 0 8px 18px -10px rgba(20, 20, 24, 0.8); }
+.modal.stone .segmented { background: var(--surface-3); border-color: var(--line-soft); }
+.modal.stone .segmented button[aria-pressed='true'] { color: var(--stone) !important; }
+.modal.stone .segmented button { min-height: 42px; padding: 8px 18px; font-size: 14.5px; }
+.modal.stone .chip { background: #fffdf8; border-color: var(--line); min-height: 42px; padding: 8px 18px; }
+.modal.stone .chip[aria-pressed='true'] { background: var(--stone-ink); border-color: var(--stone-ink); color: var(--stone); box-shadow: 0 8px 18px -10px rgba(20, 20, 24, 0.8); }
+.modal.stone button:not(.secondary):not(.ghost):not(.quiet):not(.danger):not(.chip):not(.live):not(.icon):not([aria-pressed]) {
+  background: var(--stone-ink); color: var(--stone); min-height: 52px; padding: 0 28px; font-size: 16px;
+  box-shadow: 0 14px 26px -14px rgba(20, 20, 24, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.modal.stone button:not(.secondary):not(.ghost):not(.quiet):not(.danger):not(.chip):not(.live):not(.icon):not([aria-pressed]):hover:not(:disabled) { background: #2a2a31; }
+.modal.stone button.secondary { background: #fffdf8; color: var(--stone-ink); border: 1.5px solid var(--line); }
+.modal.stone button.secondary:hover:not(:disabled) { background: #fff; }
+.modal.stone button.ghost { color: var(--text-2); border-color: var(--line); }
+.modal.stone .form-actions button { min-height: 52px; }
+.modal.stone input:focus, .modal.stone select:focus, .modal.stone textarea:focus { border-color: var(--stone-ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--a) 45%, transparent); }
+.modal.stone .panel { box-shadow: inset 0 1px 0 #fff; }
+@media (min-width: 641px) {
+  .modal-backdrop.stone { place-items: stretch end; padding: 0; }
+  .modal.stone { width: min(500px, 100%); height: 100%; max-height: none; border-radius: 30px 0 0 30px; animation: drawer 0.45s cubic-bezier(0.34, 1.3, 0.5, 1); }
+  .modal.stone::before { display: none; }
+}
+@media (max-width: 640px) {
+  .modal.stone { animation: sheet 0.45s cubic-bezier(0.34, 1.3, 0.5, 1); }
+  .modal.stone::before { content: ''; display: block; flex: none; width: 44px; height: 5px; border-radius: 99px; background: rgba(20, 20, 24, 0.2); margin: 10px auto 0; }
+}
+@keyframes drawer { from { transform: translateX(48px); opacity: 0; } }
+@keyframes sheet { from { transform: translateY(70%); opacity: 0.6; } }
+
+/* ---- stone sheet: segmented steppers fill the width so labels never clip on a phone */
+.modal.stone .segmented { display: flex; width: 100%; }
+.modal.stone .segmented button { flex: 1 1 0; padding: 8px 10px; }
+
+/* ---- member rows on phones: compact icon-only actions (the table scrolls sideways) */
+@media (max-width: 700px) {
+  .row-actions .lbl { display: none; }
+  .row-actions button.secondary { padding: 6px 11px; }
 }

@@ -19,6 +19,7 @@ from ..db import get_db
 from ..security import AdminUser, AnyUser, StaffUser, User, hash_secret
 from ..services.billing import get_plan, membership_status, record_offline_payment
 from ..services.invoice_share import invoice_share
+from ..services.leads import mark_joined
 from ..services.coaching import autopilot_from_profile, save_member_profile
 from ..services.people import create_person, full_phone, masked_phone
 from ..services.streaks import Streak, streak_state
@@ -169,6 +170,7 @@ def add_member(body: MemberIn, request: Request, background: BackgroundTasks, us
     person = create_person(db, user.tenant_id, role="member", full_name=body.full_name, phone10=phone,
                            secret=pin, joined_on=body.joined_on, whatsapp_opt_in=body.whatsapp_opt_in)
     result = {**person, "pin": None if body.pin else pin}
+    mark_joined(db, user.tenant_id, phone, person["id"], user.id)  # if this number was a lead, it is now Joined
     if body.plan_id:
         if body.method is None:
             raise HTTPException(422, "Choose how the member paid")
@@ -363,7 +365,7 @@ class EraseIn(BaseModel):
 # Personal and health data that goes when a member asks to be erased. Payments, invoices and subscriptions stay,
 # because the gym must keep its financial records; they no longer lead to a name (see the erase endpoint below).
 ERASE_BY_USER = ("body_measurements", "checkins", "coaching_plans", "contest_preps", "member_photos", "member_profiles",
-                 "notifications", "personal_records", "coach_assignments:member_id", "messages:member_id", "pt_logs:client_id", "store_orders:member_id", "facility_visits:member_id")
+                 "notifications", "personal_records", "coach_assignments:member_id", "messages:member_id", "pt_logs:client_id", "store_orders:member_id", "facility_visits:member_id", "leads:member_id")
 
 
 @router.post("/members/{member_id}/erase")

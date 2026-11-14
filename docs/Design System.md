@@ -32,3 +32,35 @@ Three tabs only (Home, My plan, Account). Larger text and buttons, one clear "to
 ## Accessibility
 
 Labelled inputs, visible focus, keyboard-friendly dialogs, `aria-live` status messages, no information by colour alone, respects reduced motion.
+
+## Hardware polish layer and client colours
+
+A visual-only layer added on top of the existing system (no logic, API or data changes).
+
+**Client colours.** A gym's look is its colour scheme: one of eight presets or `Custom` (a main and a highlight colour),
+chosen by the Veltrix team in the platform console (Gyms, open a gym, Colour scheme). `ThemeProvider` turns it into
+`--a`, `--b`, `--c` and the matching ink colours. Everything new reads from those, so a client's colours flow through
+automatically: KPI glows for healthy numbers, the sliding tab pill, the lit ticks on the scrubber, the focus ring and the
+accent on the stone sheet.
+
+**Tokens that do not follow the scheme** (they carry meaning). All at the top of `src/styles/app.css`:
+
+| Token | Used for |
+|---|---|
+| `--glow-warn` | amber/coral glow on a number that needs action soon (ending this week, streaks at risk) |
+| `--glow-bad` | muted terracotta glow on a negative change (revenue down on the same days last month) |
+| `--glow-neutral` | cool slate glow when nothing is happening (nobody inside) |
+| `--stone`, `--stone-ink` | the warm paper and ink of the action sheet |
+| `--edge`, `--edge-hi`, `--edge-lo`, `--sheen` | the hairline top-lit card border and sheen (dark and light values) |
+| `--xhair-band` | the band behind the hovered chart column |
+
+**Pieces**
+- KPI tiles take `data-tone="healthy | warn | bad | neutral | live"`; the glow follows the state of the number.
+- `Tabs` and `Segmented` share one gliding pill (`useSlider` in `ui.jsx`). Roles, aria attributes and handlers are unchanged.
+- `Modal` takes an optional `tone="stone"`: a side drawer on desktop and a bottom sheet on phones, with chunky ink pills.
+  Used for Record a payment. Add `tone="stone"` to any other modal that is a quick, high-frequency action.
+- `TickScrubber` replaces a plain range slider (days per week, check-in radius, weekly workouts done). It is a controlled
+  input: the value is a string, `onChange` receives the new value as a string, and it is keyboard and touch operable.
+- `Crosshair` and `LIFT` (in `ChartBits.jsx`) give the dashboard charts a crosshair and a lifted active bar.
+- Members table: every row has a chevron; Ending soon and Expired rows add Remind (the same message and WhatsApp link as
+  the Renewal reminders tab) and, for the owner, Renew (opens the existing Record a payment sheet for that member).

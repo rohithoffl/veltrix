@@ -213,7 +213,7 @@ export function RecordPaymentModal({ member, onClose, onDone, initialKind = 'pla
 
   const planList = useMemo(() => plans.data || [], [plans.data]);
   return (
-    <Modal title="Record a payment" subtitle={kind === 'store' ? 'Shakes, drinks and snacks paid at the desk. Stock goes down straight away.' : 'For cash, UPI, card or bank payments taken at the desk. An invoice is created automatically.'} narrow onClose={onClose}>
+    <Modal title="Record a payment" subtitle={kind === 'store' ? 'Shakes, drinks and snacks paid at the desk. Stock goes down straight away.' : 'For cash, UPI, card or bank payments taken at the desk. An invoice is created automatically.'} narrow tone="stone" onClose={onClose}>
       <form className="stack" onSubmit={submit}>
         <Segmented label="Payment for" value={kind} onChange={setKind}
           options={[{ value: 'plan', label: 'Membership or PT' }, { value: 'store', label: 'Store purchase' }]} />

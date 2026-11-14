@@ -13,6 +13,7 @@ from ..crypto import encrypt_text
 from ..db import get_db
 from ..security import AdminUser, User
 from ..services.coaching import run_plan_refresh
+from ..services.leads import purge_stale
 from ..services.monitoring import record_uptime
 from ..services.whatsapp import _tenant, channel, run_renewal_reminders, send
 from ..tiers import has_feature
@@ -145,6 +146,7 @@ def daily_job(x_job_secret: str = Header(""), db=Depends(get_db)):
         raise HTTPException(403, "Forbidden")
     summary = run_renewal_reminders(db)
     summary.update(run_plan_refresh(db, today_for))
+    summary["leads_purged"] = purge_stale(db)
     db.commit()
     log.info("daily job: %s", summary)
     return summary

@@ -24,6 +24,17 @@ Membership first. PT and activities (Zumba, swimming, MMA, ...) are add-ons that
 
 Only for gyms where the Veltrix team switched the module on. The owner adds facilities under Settings, Facilities, then opens a package and ticks what it includes, for example Steam: 15 visits, counted in total, use within 15 days of the first visit. The desk opens Facilities, finds the member and taps Record visit. The app refuses with a plain reason when the package does not include it, it has ended, the visits are used or the window has passed. A trainer can undo their own entry for 15 minutes; the owner any time. Members see what is left under Account.
 
+## Leads and the enquiry form
+
+Only for gyms where the Veltrix team switched the module on. Leads are people who asked about joining but have not joined yet.
+
+- **Adding.** The owner or a trainer opens Leads, Add lead, and enters name and mobile number. The app warns at once if the number is already a lead or already a member. The follow-up date defaults to today.
+- **Following up.** The Follow-ups tab lists everyone due today or overdue with Call and WhatsApp buttons. After a call the person logs what was said and picks the next follow-up date (tomorrow, 3 days, a week, a date, or none). The first call or message moves New to Contacted. Stages are New, Contacted, Trial booked, Trial done, Joined and Lost. Lost needs a reason (price, far, timing, not interested, no response, other).
+- **Joining.** Add as member opens the normal onboarding form with the name and number filled in. Once the member exists, the lead becomes Joined by itself, whether the member was added by staff or signed up from the join link.
+- **Enquiry link and QR.** The owner opens Leads, Enquiry link and QR, picks where it will be used (Instagram, Facebook, Google, WhatsApp, poster) and copies the link or downloads the QR. A person who opens it enters name, number and what they want, and ticks that the gym may contact them. They land in the list as a new lead with a follow-up for today. If the same number enquires again, it is added to the existing lead's history (a lost lead comes back as New).
+- **Numbers.** The owner's Numbers tab shows enquiries, how many joined, conversion, which source works and why people were lost.
+- **Clean-up.** A lead marked Lost and untouched for a year is deleted by the daily job. The owner can delete any lead at any time.
+
 ## Plans (every 30 days)
 
 Workout and diet are assigned for 30 days. A daily job refreshes them when the cycle ends; the trainer can review and edit. Members see "Today" in plain words.

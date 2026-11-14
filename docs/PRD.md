@@ -37,6 +37,7 @@ Veltrix is a gym management app sold to gyms as a service. Each gym gets its own
 | 12 | Platform overview: gyms paid, on trial, actually using; grant trials and service | Done |
 | 13 | Facilities in packages (steam, sauna...): per-package visit allowance (count per package, month, week or day, or unlimited, with an optional use-within window), desk records visits with undo, member sees what is left. Switched on per gym by the Veltrix team | Done |
 | 13 | Veltrix invoices: make an invoice for a gym's trial, subscription and setup fee, with line items, optional GST, PDF and a WhatsApp send link; mark paid or cancel | Done |
+| 13 | Leads: note down people who enquire (phone stored encrypted, duplicates flagged), follow-up list with call and WhatsApp buttons, stages and lost reasons, joins automatically when added as a member, owner's numbers by source, and a public enquiry form with a link or QR per channel. Switched on per gym by the Veltrix team | Done |
 | 13 | Fast on cheap phones and slow networks | Done within free-tier limits |
 | 14 | Security and legal baseline (see Security.md and docs/legal) | Done; legal templates need a lawyer |
 

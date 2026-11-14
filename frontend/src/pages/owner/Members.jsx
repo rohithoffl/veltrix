@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Icon } from '../../components/Icon';
 import { AddMemberModal } from '../../components/AddMember';
+import { RecordPaymentModal } from '../../components/PaymentForm';
+import { api } from '../../lib/api';
 import { Empty, ErrorNote, PageHead, Person, Skeleton, Tabs, useToast } from '../../components/ui';
 import { daysAgo, date } from '../../lib/format';
 import { useApi } from '../../lib/useApi';
@@ -47,7 +49,7 @@ export default function Members() {
 
   return (
     <>
-      <PageHead title="Members" sub={list.data ? `${list.data.counts.active || 0} active, ${list.data.counts.expiring || 0} ending soon, ${list.data.counts.expired || 0} expired` : ' '}>
+      <PageHead title="Members" sub={list.data ? `${(list.data.counts.active || 0) + (list.data.counts.expiring || 0)} active, including ${list.data.counts.expiring || 0} ending soon. ${list.data.counts.expired || 0} expired.` : ' '}>
         <button onClick={() => setAdding(true)}><Icon name="plus" size={18} className="" />{owner ? 'Add member' : 'Onboard a client'}</button>
       </PageHead>
       <Tabs tabs={FILTERS} value={tab} onChange={setTab} />
@@ -59,7 +61,7 @@ export default function Members() {
             <input type="search" placeholder="Search by name, member ID or last 4 digits of phone" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 420 }} aria-label="Search members" />
             {list.data && <span className="small muted">{list.data.total} members</span>}
           </div>
-          <MemberTable list={list} />
+          <MemberTable list={list} owner={owner} />
           {list.data && list.data.total > list.data.page_size && (
             <div className="panel-pad row-between">
               <span className="small muted">Page {page} of {Math.ceil(list.data.total / list.data.page_size)}</span>
@@ -76,9 +78,25 @@ export default function Members() {
   );
 }
 
-function MemberTable({ list }) {
+function MemberTable({ list, owner }) {
   const navigate = useNavigate();
+  const toast = useToast();
   const levels = useApi('/levels/members');
+  const [renewing, setRenewing] = useState(null);
+  const reminders = useRef(null);
+  // The same renewal reminders the Renewal reminders tab shows: fetched once, on the first click, then reused.
+  async function remind(m) {
+    try {
+      reminders.current = reminders.current || (await api.get('/reminders/renewals?window_days=7&lapsed_days=30'));
+      const r = reminders.current.find((x) => x.id === m.id);
+      if (!r) return toast('No reminder is ready for this member. They lapsed more than 30 days ago.', 'error');
+      if (r.whatsapp_url) return window.open(r.whatsapp_url, '_blank', 'noopener');
+      await navigator.clipboard.writeText(r.message);
+      return toast('Message copied');
+    } catch (e) {
+      return toast(e.message, 'error');
+    }
+  }
   if (list.error) return <div className="panel-pad"><ErrorNote error={list.error} onRetry={list.reload} /></div>;
   if (!list.data) return <div className="panel-pad stack-sm">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} height={44} />)}</div>;
   if (!list.data.items.length) return <Empty title="No members match">Try another filter, or add a member.</Empty>;
@@ -86,7 +104,7 @@ function MemberTable({ list }) {
     <div className="table-wrap">
       <table>
         <thead>
-          <tr><th>Member</th><th>Status</th><th>Membership until</th><th>Last visit</th><th>Coach</th></tr>
+          <tr><th>Member</th><th>Status</th><th>Membership until</th><th>Last visit</th><th>Coach</th><th className="right row-end"><span className="sr-only">Actions</span></th></tr>
         </thead>
         <tbody>
           {list.data.items.map((m) => {
@@ -98,11 +116,25 @@ function MemberTable({ list }) {
                 <td className="nowrap">{m.ends_on ? date(m.ends_on) : '—'}</td>
                 <td className="nowrap muted">{m.last_visit ? daysAgo(m.last_visit) : 'Not yet'}</td>
                 <td className="muted">{m.coach_name || '—'}</td>
+                <td className="row-end">
+                  <span className="row-actions">
+                    {m.active && (m.status === 'expiring' || m.status === 'expired') && (
+                      <>
+                        <button type="button" className="secondary small" aria-label={`Remind ${m.full_name}`} onClick={(e) => { e.stopPropagation(); remind(m); }}>
+                          <Icon name="whatsapp" size={15} className="" /><span className="lbl">Remind</span>
+                        </button>
+                        {owner && <button type="button" className="secondary small renew" onClick={(e) => { e.stopPropagation(); setRenewing(m); }}>Renew</button>}
+                      </>
+                    )}
+                    <Icon name="chevron" size={18} className="row-chevron" />
+                  </span>
+                </td>
               </tr>
             );
           })}
         </tbody>
       </table>
+      {renewing && <RecordPaymentModal member={renewing} onClose={() => setRenewing(null)} onDone={() => list.reload()} />}
     </div>
   );
 }

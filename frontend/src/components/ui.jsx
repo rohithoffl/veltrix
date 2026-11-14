@@ -1,5 +1,5 @@
 import { LEVEL_STYLE } from '../lib/play';
-import { Component, createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
+import { Component, createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { avatarColor, initials } from '../lib/format';
 import { api } from '../lib/api';
@@ -32,7 +32,8 @@ export function ToastProvider({ children }) {
 export const useToast = () => useContext(ToastContext);
 
 /* ---------------------------------------------------------------- modal */
-export function Modal({ title, subtitle, onClose, children, narrow = false, footer }) {
+/** `tone="stone"` gives quick, high-frequency actions the warm off-white sheet (a side drawer on desktop, a bottom sheet on phones). */
+export function Modal({ title, subtitle, onClose, children, narrow = false, footer, tone = '' }) {
   const ref = useRef(null);
   const titleId = useId();
   // Callers pass a fresh onClose on every render. If the effect depended on it, each keystroke would re-run it and
@@ -54,8 +55,8 @@ export function Modal({ title, subtitle, onClose, children, narrow = false, foot
   // Rendered into <body> so no ancestor with backdrop-filter/transform (like .panel)
   // can trap the fixed-position backdrop inside its own box.
   return createPortal(
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`modal ${narrow ? 'narrow' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={ref}>
+    <div className={`modal-backdrop${tone ? ` ${tone}` : ''}`} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={`modal ${narrow ? 'narrow' : ''}${tone ? ` ${tone}` : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={ref}>
         <div className="modal-head">
           <div>
             <h2 id={titleId}>{title}</h2>
@@ -143,14 +144,61 @@ export function PageHead({ title, sub, children }) {
   );
 }
 
-export function Tabs({ tabs, value, onChange }) {
+/**
+ * Measures the active button inside a control so a single indicator can glide to it.
+ * Purely visual: the buttons keep their own state, roles and handlers.
+ */
+function useSlider(activeKey) {
+  const ref = useRef(null);
+  const [box, setBox] = useState(null);
+  const [settled, setSettled] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const measure = () => {
+      const on = el.querySelector('[data-on="true"]');
+      if (!on) return setBox(null);
+      const next = { x: on.offsetLeft, y: on.offsetTop, w: on.offsetWidth, h: on.offsetHeight };
+      return setBox((b) => (b && b.x === next.x && b.y === next.y && b.w === next.w && b.h === next.h ? b : next));
+    };
+    measure();
+    let ro = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(measure);
+      ro.observe(el);
+      el.querySelectorAll('button').forEach((b) => ro.observe(b));
+    }
+    document.fonts?.ready?.then(measure);
+    return () => ro?.disconnect();
+  }, [activeKey]);
+  useEffect(() => {
+    const t = requestAnimationFrame(() => setSettled(true));
+    return () => cancelAnimationFrame(t);
+  }, []);
+  return [ref, box, settled];
+}
+
+function SlidingPill({ box, settled }) {
+  if (!box) return null;
   return (
-    <div className="tabs" role="tablist">
+    <span
+      className={`slider${settled ? ' settled' : ''}`}
+      aria-hidden="true"
+      style={{ width: box.w, height: box.h, transform: `translate(${box.x}px, ${box.y}px)` }}
+    />
+  );
+}
+
+export function Tabs({ tabs, value, onChange }) {
+  const [ref, box, settled] = useSlider(value);
+  return (
+    <div className="tabs" role="tablist" ref={ref}>
+      <SlidingPill box={box} settled={settled} />
       {tabs.map((t) => {
         const key = typeof t === 'string' ? t : t.key;
         const label = typeof t === 'string' ? t : t.label;
         return (
-          <button key={key} role="tab" aria-selected={value === key} onClick={() => onChange(key)}>
+          <button key={key} role="tab" data-on={value === key} aria-selected={value === key} onClick={() => onChange(key)}>
             {label}
           </button>
         );
@@ -160,10 +208,12 @@ export function Tabs({ tabs, value, onChange }) {
 }
 
 export function Segmented({ options, value, onChange, label }) {
+  const [ref, box, settled] = useSlider(value);
   return (
-    <div className="segmented" role="group" aria-label={label}>
+    <div className="segmented" role="group" aria-label={label} ref={ref}>
+      <SlidingPill box={box} settled={settled} />
       {options.map((o) => (
-        <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}>
+        <button key={o.value} type="button" data-on={value === o.value} aria-pressed={value === o.value} onClick={() => onChange(o.value)}>
           {o.label}
         </button>
       ))}

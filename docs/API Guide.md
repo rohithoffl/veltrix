@@ -64,6 +64,29 @@ Off until the Veltrix team switches the module on for the gym (403 otherwise).
 | `POST /gym/facilities/visits/{id}/undo` | Owner any time; a trainer only their own entry within 15 minutes. The visit stays in the log, marked undone, and stops counting |
 | `GET /gym/facilities/me` | Member. Their own allowances and recent visits |
 
+## Leads and the enquiry form, module `leads`
+
+Off until the Veltrix team switches the module on for the gym (403 otherwise; the public form answers 404). A lead is a person who enquired and has not joined. The phone number is stored like a member's: keyed hash (to spot duplicates) plus an encrypted copy, never plain text.
+
+| Call | Notes |
+|---|---|
+| `GET /gym/leads/meta` | Staff. Stages, sources, lost reasons, interest choices and the gym's active owner and trainers (for assigning) |
+| `GET /gym/leads/summary` | Staff. `{open, new, due_today, overdue}`, used for the menu badge |
+| `GET /gym/leads?stage=open\|all\|<stage>&q=&source=&due=today\|overdue\|week&mine=&page=&page_size=` | Staff. Search matches name, last four digits or the full number. Phone is masked in lists |
+| `GET /gym/leads/today` | Staff. Open leads due today or overdue, each with a `tel:` link and a WhatsApp link with a ready message |
+| `POST /gym/leads/check` | Staff. `{phone}` returns `{lead, member}`: is the number already a lead or already a member |
+| `POST /gym/leads` | Staff. `{full_name, phone, source, interest, notes, next_follow_up, assigned_to}`. Follow-up defaults to today, assignee to the person adding. 409 if the number is already a lead, or belongs to a member |
+| `GET /gym/leads/{id}` | Staff. Full phone, contact links, assignee, the member it became, and the timeline |
+| `PATCH /gym/leads/{id}` | Staff. Any of name, phone, source, interest, notes, `next_follow_up` (null clears it), `assigned_to` (null unassigns). A changed phone is re-checked for duplicates |
+| `POST /gym/leads/{id}/log` | Staff. `{kind: call\|whatsapp\|visit\|note, note, next_follow_up}`. A first call or WhatsApp moves New to Contacted. `next_follow_up: null` clears it; leaving it out keeps it |
+| `POST /gym/leads/{id}/stage` | Staff. `{stage: new\|contacted\|trial_booked\|trial_done\|lost, lost_reason, note}`. `lost` needs a reason. `joined` is refused: it happens on its own when the person is added as a member |
+| `DELETE /gym/leads/{id}` | Owner |
+| `GET /gym/leads/stats?days=30` | Owner. Enquiries, joined, conversion, average days to join, by source, by stage, lost reasons |
+| `GET /auth/gym/{code}/enquiry` | Public. Gym name, look and the interest choices for the enquiry page |
+| `POST /auth/gym/{code}/enquiry` | Public. `{name, phone, interest, message, consent, src, website}`. Needs `consent: true`. `src` tags the channel (instagram, facebook, google, whatsapp, poster, website). `website` is a hidden trap field: when filled, nothing is stored. Always answers the same, so it never reveals whether a number is known. 8 per network and 60 per gym per hour (429) |
+
+Joining: creating a member (`POST /members` or the member's own `POST /auth/join`) with a number that is a lead marks that lead Joined and links it to the member. Erasing the member erases the lead.
+
 ## Veltrix invoices to gyms (Veltrix team)
 
 | Call | What it does |

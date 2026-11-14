@@ -122,6 +122,7 @@ def get_settings(user: User = AdminUser, db=Depends(get_db)):
         "location": dict(loc) if loc else None,
         "effective_tier": effective_tier(row["tier"], row["pro_until"], row["timezone"]),
         "join_link": f"{settings.public_app_url}/join/{row['code']}",
+        "enquiry_link": f"{settings.public_app_url}/enquire/{row['code']}",
         "payments_enabled": settings.payments_enabled,
     }
 

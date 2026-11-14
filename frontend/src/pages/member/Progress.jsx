@@ -4,6 +4,7 @@ import { ErrorNote, PageHead, PageSkeleton, useToast } from '../../components/ui
 import { api } from '../../lib/api';
 import { shortDate } from '../../lib/format';
 import { useApi } from '../../lib/useApi';
+import { TickScrubber } from '../../components/TickScrubber';
 
 export default function Progress() {
   const toast = useToast();
@@ -38,7 +39,7 @@ export default function Progress() {
           <h3>How did this week go?</h3>
           <div className="form-grid">
             <label className="field">Weight today (kg)<input type="number" step="0.1" min="30" max="250" inputMode="decimal" placeholder={latest ? String(latest.weight_kg) : ''} value={f.weight_kg} onChange={(e) => setF({ ...f, weight_kg: e.target.value })} required /></label>
-            <label className="field">Workouts done (of {planned} planned)<input type="number" min="0" max="14" value={f.workouts_done} onChange={(e) => setF({ ...f, workouts_done: e.target.value })} required /></label>
+            <TickScrubber label={`Workouts done (of ${planned} planned)`} min={0} max={14} required value={f.workouts_done} onChange={(v) => setF({ ...f, workouts_done: v })} />
           </div>
           <label className="field">Anything your coach should know? <span className="hint">Training only</span>
             <textarea rows={3} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} maxLength={1000} /></label>

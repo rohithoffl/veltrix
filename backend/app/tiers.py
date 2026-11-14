@@ -51,6 +51,7 @@ MODULE_CATALOG = [
     {"key": "pt", "label": "Personal training add-on", "group": "Gym floor"},
     {"key": "shifts", "label": "Trainer shifts", "group": "Gym floor"},
     {"key": "facilities", "label": "Facilities (steam, sauna...) included in packages", "group": "Gym floor"},
+    {"key": "leads", "label": "Leads and enquiry form (track people who enquire before joining)", "group": "Gym floor"},
     {"key": "rewards", "label": "Streak rewards and badges", "group": "Members"},
     {"key": "play", "label": "Levels, records and challenges", "group": "Members"},
     {"key": "online_payments", "label": "Online payments", "group": "Money"},

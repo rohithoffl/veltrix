@@ -15,6 +15,7 @@ export const NAV = {
   admin: [
     { to: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
     { to: '/members', label: 'Members', icon: 'members' },
+    { to: '/leads', label: 'Leads', icon: 'leads', badge: 'leads', feature: 'leads' },
     { to: '/billing', label: 'Billing', icon: 'billing' },
     { to: '/coaching', label: 'Coaching', icon: 'coach', badge: 'coach', pro: 'coaching', showLocked: true },
     { to: '/floor', label: 'Floor', icon: 'floor' },
@@ -27,6 +28,7 @@ export const NAV = {
   trainer: [
     { to: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
     { to: '/members', label: 'Members', icon: 'members' },
+    { to: '/leads', label: 'Leads', icon: 'leads', badge: 'leads', feature: 'leads' },
     { to: '/coaching', label: 'Coaching', icon: 'coach', badge: 'coach', pro: 'coaching' },
     { to: '/floor', label: 'Floor', icon: 'floor' },
     { to: '/facilities', label: 'Facilities', icon: 'snow', feature: 'facilities' },
@@ -65,11 +67,13 @@ function VeltrixCredit({ mobile = false }) {
   );
 }
 
-function useBadges(role, coaching, shop) {
+function useBadges(role, coaching, shop, leads) {
   const orders = useApi(shop && (role === 'admin' || role === 'trainer') ? '/shop/orders/open-count' : null, { poll: 30000 });
   const coach = useApi(coaching && (role === 'admin' || role === 'trainer') ? '/coach/today' : null, { poll: 60000 });
   const member = useApi(coaching && role === 'member' ? '/coaching/summary' : null, { poll: 30000 });
+  const lead = useApi(leads && (role === 'admin' || role === 'trainer') ? '/gym/leads/summary' : null, { poll: 60000 });
   return {
+    leads: lead.data ? lead.data.due_today + lead.data.overdue : 0,
     coach: coach.data ? coach.data.kpi.needs_review + coach.data.kpi.unread_messages + coach.data.kpi.checkins_to_answer : 0,
     member: member.data?.unread || 0,
     orders: orders.data?.open || 0,
@@ -113,7 +117,7 @@ export function Shell() {
     return () => document.body.classList.remove('simple-ui');
   }, [simple]);
   const locked = (i) => i.pro && !features.includes(i.pro);
-  const badges = useBadges(role, features.includes('coaching'), hasShop);
+  const badges = useBadges(role, features.includes('coaching'), hasShop, features.includes('leads'));
   const [more, setMore] = useState(false);
   const location = useLocation();
   const dock = items.length > DOCK_LIMIT ? items.slice(0, DOCK_LIMIT - 1) : items;
